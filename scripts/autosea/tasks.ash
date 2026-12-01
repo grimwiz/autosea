@@ -601,8 +601,37 @@ boolean as_need(int qty, item it, string why)
 	return false;
 }
 
+// Sand dollars by clover (user, 2026-12-01: "using a 4 leaved clover in the merkin camp gives lots of sand dollars"):
+// Lucky! in the Mer-Kin Outpost is "A Drawer of Chests", 15-19 sand dollars in grimwiz's logs (about 5,000 Meat at 300
+// each) for a turn. Only the Hermit's clovers (3 a day, for a worthless item): the mall's cost about 33,000. Needs the
+// Outpost open (Grandpa found).
+void as_cloverSandDollars(int need)
+{
+	item clover = $item[11-leaf clover];
+	while(item_amount($item[sand dollar]) < need && can_adventure($location[The Mer-Kin Outpost])
+		&& get_property("_cloversPurchased").to_int() < 3 && my_adventures() > as_advReserve())
+	{
+		int before = item_amount($item[sand dollar]);
+		if(have_effect($effect[Lucky!]) == 0)
+		{
+			int held = item_amount(clover);
+			if(!hermit(1, clover) || item_amount(clover) <= held)
+			{
+				return;
+			}
+			as_info("Using a Hermit's clover in the Mer-Kin Outpost for its drawer of sand dollars.");
+			use(1, clover);
+		}
+		if(have_effect($effect[Lucky!]) == 0 || !as_seaAdv($location[The Mer-Kin Outpost], "", "") || item_amount($item[sand dollar]) <= before)
+		{
+			return;
+		}
+	}
+}
+
 boolean as_buyFromBigBrother(item it, int cost)
 {
+	as_cloverSandDollars(cost);
 	if(!as_acquire(cost, $item[sand dollar]))
 	{
 		as_warn("Need " + cost + " sand dollars for " + it + " (have " + item_amount($item[sand dollar]) + ").");
@@ -1797,7 +1826,8 @@ boolean as_helmet()
 // 15,000 Meat at the mall's 300 a sand dollar), bought once for good (mapTo...Purchased stays across ascensions). Each
 // opens a pearl a day, 11,037 Meat at autosell. grimwiz owns all four; autogrim none (user, 2026-12-01: "autogrim will
 // be doing a normal autosea, which i expect needs to buy the maps because they're not already bought"). A map whose
-// zone is already open (Grandpa's, by class) isn't bought. Tried once a session if the sand dollars can't be had.
+// zone is already open (Grandpa's, by class) isn't bought. In the quest route it comes after Grandpa, once the Outpost
+// (and its clover drawer) is open. Tried once a session if the sand dollars can't be had.
 boolean as_pearlMapsTried = false;
 
 boolean as_pearlMaps()
@@ -1823,6 +1853,15 @@ boolean as_pearlMaps()
 		if(get_property(props[map]).to_boolean() || can_adventure(zone))
 		{
 			continue;
+		}
+		//with the Outpost open, sand dollars come from drops and the Hermit's clovers (as_cloverSandDollars): when
+		//today's are spent the map waits for tomorrow's rather than buying sand dollars from the mall
+		as_cloverSandDollars(50);
+		if(item_amount($item[sand dollar]) < 50 && can_adventure($location[The Mer-Kin Outpost]))
+		{
+			as_info("Not enough sand dollars for the " + map + " today (" + item_amount($item[sand dollar]) + " of 50); waiting for more clovers and drops.");
+			as_pearlMapsTried = true;
+			return false;
 		}
 		if(as_buyFromBigBrother(map, 50) && get_property(props[map]).to_boolean())
 		{
@@ -2274,8 +2313,8 @@ AS_TASKS[5] = "as_bigBrother";
 AS_TASKS[6] = "as_fishyPipe";
 AS_TASKS[7] = "as_helmet";
 AS_TASKS[8] = "as_skatePark";
-AS_TASKS[9] = "as_pearlMaps";
-AS_TASKS[10] = "as_grandpa";
+AS_TASKS[9] = "as_grandpa";
+AS_TASKS[10] = "as_pearlMaps";
 AS_TASKS[11] = "as_grandpaTopics";
 AS_TASKS[12] = "as_grandma";
 AS_TASKS[13] = "as_mom";
