@@ -1793,6 +1793,48 @@ boolean as_helmet()
 	return true;
 }
 
+// The pearl zones other than the Briniest Deepests and Grandpa's: Big Brother's maps, 50 sand dollars each (about
+// 15,000 Meat at the mall's 300 a sand dollar), bought once for good (mapTo...Purchased stays across ascensions). Each
+// opens a pearl a day, 11,037 Meat at autosell. grimwiz owns all four; autogrim none (user, 2026-12-01: "autogrim will
+// be doing a normal autosea, which i expect needs to buy the maps because they're not already bought"). A map whose
+// zone is already open (Grandpa's, by class) isn't bought. Tried once a session if the sand dollars can't be had.
+boolean as_pearlMapsTried = false;
+
+boolean as_pearlMaps()
+{
+	if(as_pearlMapsTried || !get_property("bigBrotherRescued").to_boolean() || !as_setting("farmPearls", "true").to_boolean())
+	{
+		return false;
+	}
+	location[item] zones = {
+		$item[map to Anemone Mine] : $location[Anemone Mine],
+		$item[map to the Marinara Trench] : $location[The Marinara Trench],
+		$item[map to the Dive Bar] : $location[The Dive Bar],
+		$item[map to Madness Reef] : $location[Madness Reef]
+	};
+	string[item] props = {
+		$item[map to Anemone Mine] : "mapToAnemoneMinePurchased",
+		$item[map to the Marinara Trench] : "mapToTheMarinaraTrenchPurchased",
+		$item[map to the Dive Bar] : "mapToTheDiveBarPurchased",
+		$item[map to Madness Reef] : "mapToMadnessReefPurchased"
+	};
+	foreach map, zone in zones
+	{
+		if(get_property(props[map]).to_boolean() || can_adventure(zone))
+		{
+			continue;
+		}
+		if(as_buyFromBigBrother(map, 50) && get_property(props[map]).to_boolean())
+		{
+			return true;
+		}
+		as_pearlMapsTried = true;
+		return false;
+	}
+	as_pearlMapsTried = true;
+	return false;
+}
+
 // Skate Park, ice route: Lutz gives 30 turns of Fishy a day
 boolean as_skateParkChecked = false;
 
@@ -2232,18 +2274,19 @@ AS_TASKS[5] = "as_bigBrother";
 AS_TASKS[6] = "as_fishyPipe";
 AS_TASKS[7] = "as_helmet";
 AS_TASKS[8] = "as_skatePark";
-AS_TASKS[9] = "as_grandpa";
-AS_TASKS[10] = "as_grandpaTopics";
-AS_TASKS[11] = "as_grandma";
-AS_TASKS[12] = "as_mom";
-AS_TASKS[13] = "as_seahorse";
-AS_TASKS[14] = "as_schoolGear";		//defined in deepcity.ash
-AS_TASKS[15] = "as_merkinVocab";
-AS_TASKS[16] = "as_workteaClue";
-AS_TASKS[17] = "as_merkinLibrary";
-AS_TASKS[18] = "as_readDreadscroll";
-AS_TASKS[19] = "as_yogUrt";
-AS_TASKS[20] = "as_dadSeaMonkee";	//defined in dad.ash
+AS_TASKS[9] = "as_pearlMaps";
+AS_TASKS[10] = "as_grandpa";
+AS_TASKS[11] = "as_grandpaTopics";
+AS_TASKS[12] = "as_grandma";
+AS_TASKS[13] = "as_mom";
+AS_TASKS[14] = "as_seahorse";
+AS_TASKS[15] = "as_schoolGear";		//defined in deepcity.ash
+AS_TASKS[16] = "as_merkinVocab";
+AS_TASKS[17] = "as_workteaClue";
+AS_TASKS[18] = "as_merkinLibrary";
+AS_TASKS[19] = "as_readDreadscroll";
+AS_TASKS[20] = "as_yogUrt";
+AS_TASKS[21] = "as_dadSeaMonkee";	//defined in dad.ash
 
 string[int] as_taskOrder()
 {

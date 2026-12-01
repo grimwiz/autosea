@@ -98,7 +98,7 @@ string as_farmGear();
 // Mom's buff, when levels are needed for Dread, or for a boss; "otherwise it can stop part way and farm for pearls when
 // the zones open, autosea farm can be the switch for this"). The quest's own first steps, in its order: the Old Man
 // (the sea), Little Brother, then Big Brother, whose rescue opens Grandpa's zone (quest step 4) and whose shop sells
-// the maps to the others. Plain autosea still does the whole quest.
+// the maps to the others (as_pearlMaps). Plain autosea still does the whole quest.
 string[int] AS_FARM_UNLOCK = {"as_oldMan", "as_sushiMat", "as_clownfish", "as_littleBrother", "as_bigBrother"};
 
 void as_farmOpenPearlZones()
@@ -131,6 +131,9 @@ void as_farmOpenPearlZones()
 	{
 		as_warn("The pearl zones' quest steps stopped there; farming what's open.");
 		as_stopReason = "";
+	}
+	while(as_pearlMaps())	//no turns: the maps to the pearl zones not yet open
+	{
 	}
 }
 
