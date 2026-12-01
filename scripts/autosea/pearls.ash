@@ -37,6 +37,20 @@ boolean as_pearlAvailable(location loc)
 	return prop != "" && !get_property(prop).to_boolean();
 }
 
+// pearls found today, from KoLmafia's per-zone flags
+int as_pearlsFoundToday()
+{
+	int found = 0;
+	foreach loc in $locations[The Briniest Deepests, The Marinara Trench, Anemone Mine, Madness Reef, The Dive Bar]
+	{
+		if(!as_pearlAvailable(loc))
+		{
+			found += 1;
+		}
+	}
+	return found;
+}
+
 int as_pearlTarget()
 {
 	//18 is where progress stops improving

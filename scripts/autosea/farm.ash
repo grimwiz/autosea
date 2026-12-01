@@ -50,8 +50,9 @@ as_farmZone[int] as_farmLadder()
 		ladder[count(ladder)] = z;
 	}
 	//pearls first (about 80,000 meat each, one per zone per day). The zone with most progress goes first,
-	//so a started pearl is always finished before another is begun.
-	if(as_setting("farmPearls", "true").to_boolean())
+	//so a started pearl is always finished before another is begun. Up to autosea_pearlsPerDay (default 3) a day,
+	//then meat (user, 2026-12-01: "goes straight to farming pearls, once 3 acquired then meat farm").
+	if(as_setting("farmPearls", "true").to_boolean() && as_pearlsFoundToday() < as_setting("pearlsPerDay", "3").to_int())
 	{
 		location[int] pearls;
 		foreach loc in $locations[The Briniest Deepests, The Marinara Trench, Anemone Mine, Madness Reef, The Dive Bar]
@@ -92,6 +93,46 @@ as_farmZone[int] as_farmLadder()
 }
 
 string as_farmGear();
+
+// autosea farm opens the pearl zones without the rest of the Sea Monkee quest (user, 2026-12-01: the quests are for
+// Mom's buff, when levels are needed for Dread, or for a boss; "otherwise it can stop part way and farm for pearls when
+// the zones open, autosea farm can be the switch for this"). The quest's own first steps, in its order: the Old Man
+// (the sea), Little Brother, then Big Brother, whose rescue opens Grandpa's zone (quest step 4) and whose shop sells
+// the maps to the others. Plain autosea still does the whole quest.
+string[int] AS_FARM_UNLOCK = {"as_oldMan", "as_sushiMat", "as_clownfish", "as_littleBrother", "as_bigBrother"};
+
+void as_farmOpenPearlZones()
+{
+	int stuck = 0;
+	while(as_monkeeStep() < 4 && my_adventures() > as_advReserve() && stuck < 3)
+	{
+		string before = as_stateSignature();
+		int turnsBefore = my_turncount();
+		boolean acted = false;
+		foreach i, name in AS_FARM_UNLOCK
+		{
+			if(call boolean name())
+			{
+				acted = true;
+				break;
+			}
+			if(as_stopReason != "")
+			{
+				break;
+			}
+		}
+		if(!acted || as_stopReason != "")
+		{
+			break;
+		}
+		stuck = my_turncount() == turnsBefore && as_stateSignature() == before ? stuck + 1 : 0;
+	}
+	if(as_stopReason != "")
+	{
+		as_warn("The pearl zones' quest steps stopped there; farming what's open.");
+		as_stopReason = "";
+	}
+}
 
 // a saved outfit to farm in instead of maximizing, e.g. "Watery" (breathing, regen, resistances)
 string as_farmOutfit()
@@ -452,6 +493,7 @@ void as_farm(int turns)
 	as_farmTeaParty();
 	as_farmFamiliar();
 	as_farmDailies();
+	as_farmOpenPearlZones();
 	location zone = $location[none];
 	int sincePick = 0;
 
