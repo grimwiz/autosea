@@ -339,6 +339,37 @@ void as_maintainDefensiveBuffs()
 
 // ---------------------------------------------------------------- gear and recovery
 
+// The Old Man's old SCUBA tank (back slot): he sells it for 10,000 Meat, once, after the first visit (KoL wiki, An Old
+// Man). Bought when nothing owned lets you breathe underwater (user, 2026-12-04: "add scuba buying code"): on autogrim
+// autosea stopped at the Octopus's Garden with "Can't breathe underwater". KoLmafia has no command for it, so the form on
+// his page that names the tank is sent. True when we have the tank now.
+boolean as_buyScubaTank()
+{
+	item tank = $item[old SCUBA tank];
+	if(available_amount(tank) > 0) return true;
+	if(get_property("questS01OldGuy") == "unstarted" || my_meat() < 10000) return false;
+	string page = visit_url("place.php?whichplace=sea_oldman&action=oldman_oldman");
+	matcher form = create_matcher("(?s)<form([^>]*)>(.*?)</form>", page);
+	string url = "";
+	while(url == "" && form.find())
+	{
+		if(!form.group(2).to_lower_case().contains_text("tank")) continue;
+		matcher act = create_matcher("action=\"?([^\" >]+)", form.group(1));
+		url = act.find() ? act.group(1) : "choice.php";
+		matcher field = create_matcher("<input[^>]*name=\"?([^\" >]+)\"?[^>]*value=\"?([^\" >]*)\"?", form.group(2));
+		while(field.find()) url += (url.contains_text("?") ? "&" : "?") + field.group(1) + "=" + field.group(2);
+	}
+	if(url == "")
+	{
+		string text = create_matcher("\\s+", create_matcher("(?s)<script.*?</script>|<[^>]*>", page).replace_all(" ")).replace_all(" ");
+		as_warn("The Old Man's page has no form for the SCUBA tank. It says: " + text.substring(0, min(300, length(text))));
+		return false;
+	}
+	as_info("Buying the Old Man's old SCUBA tank (10,000 Meat) to breathe underwater.");
+	visit_url(url);
+	return available_amount(tank) > 0;
+}
+
 boolean as_equipForSea(string extra)
 {
 	if(as_canBreatheUnderwater() && as_familiarCanBreatheUnderwater() && extra == "")
@@ -356,6 +387,10 @@ boolean as_equipForSea(string extra)
 	}
 	as_debug("maximize " + expr);
 	maximize(expr, false);
+	if(!as_canBreatheUnderwater() && available_amount($item[old SCUBA tank]) == 0 && as_buyScubaTank())
+	{
+		maximize(expr, false);
+	}
 	if(as_mainWeapon != $item[none] && equipped_item($slot[weapon]) != as_mainWeapon && available_amount(as_mainWeapon) > 0)
 	{
 		if(equipped_item($slot[off-hand]) == as_mainWeapon)
