@@ -106,7 +106,7 @@ It stops once the dreadscroll and clues 1, 2, 5, 6 and 8 are known. Clues 3 and 
 
 ## Dad Sea Monkee
 
-The Temple's third boss drops the Pocket Square of Loathing and an Instant Karma. He takes the Temple's one boss for the ascension, so autosea only fights him when the Scholar route isn't wanted (you own your class's "of Hatred" piece), once the seahorse has opened the Deepcity. You need:
+The Temple's third boss drops the Pocket Square of Loathing and an Instant Karma. He's fought only for the Pocket Square: once you own one (inventory, closet, Hagnk's or display case), autosea never goes to him. He takes the Temple's one boss for the ascension, so autosea only fights him when the Scholar route isn't wanted (you own your class's "of Hatred" piece), once the seahorse has opened the Deepcity. You need:
 
 - all six Hobopolis spells, one per element: Awesome Balls of Fire (or Volcanometeor Showeruption), Snowclone, Eggsplosion, Raise Backup Dancer, Grease Lightning, Toynado (or Shrap);
 - six pieces of the Clothing of Loathing (Goggles, Stick-Knife, Scepter, Jeans, Treads, Belt), which need **150 of each base stat**;

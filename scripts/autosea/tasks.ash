@@ -618,6 +618,7 @@ boolean as_sushiMatInstalled()
 }
 
 item as_hatredItem();
+boolean as_dadWanted();		//dad.ash
 
 boolean as_haveAnywhere(item it)
 {
@@ -2293,7 +2294,8 @@ void as_printStatus()
 		print("  Dreadscroll clues known:" + (clues == "" ? " none" : clues) + " (the Library gives 1, 2, 5, 6, 8)", "black");
 		line("Mer-kin High Priest", get_property("isMerkinHighPriest").to_boolean());
 		line("Yog-Urt (" + as_hatredItem() + ")", get_property("yogUrtDefeated").to_boolean() || available_amount(as_hatredItem()) > 0);
-		line("Dad Sea Monkee (Pocket Square of Loathing, Instant Karma)", get_property("autosea_dadAscension").to_int() == my_ascensions());
+		line("Dad Sea Monkee (Pocket Square of Loathing, Instant Karma)" + (as_dadWanted() ? "" : ": not wanted, the Pocket Square is owned"),
+			get_property("autosea_dadAscension").to_int() == my_ascensions() || !as_dadWanted());
 	}
 	as_printSeaSkills();
 	print("Pearls found today:", "blue");

@@ -226,9 +226,16 @@ string as_dadFilter(int round, monster enemy, string text)
 	return "attack";
 }
 
+// Dad is fought only for his item: once the Pocket Square of Loathing is owned (anywhere), never again (user, 2026-12-06:
+// "The sea should not go to dad, there's no item")
+boolean as_dadWanted()
+{
+	return !as_haveAnywhere($item[Pocket Square of Loathing]) && display_amount($item[Pocket Square of Loathing]) == 0;
+}
+
 boolean as_dadSeaMonkee()
 {
-	if(as_dadLost || as_dadBlocked || as_dadDone() || !as_deepcityOpen() || as_deepcityPath() == "scholar")
+	if(as_dadLost || as_dadBlocked || as_dadDone() || !as_dadWanted() || !as_deepcityOpen() || as_deepcityPath() == "scholar")
 	{
 		return false;
 	}
