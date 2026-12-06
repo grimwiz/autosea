@@ -122,6 +122,28 @@ void as_questLoop()
 	}
 }
 
+// Out of Ronin everything in Hagnk's is free to use, so it's emptied on startup if this ascension hasn't had that yet,
+// and its Meat taken (user, 2026-12-06: "Autosea should empty it on startup too if it hasn't been done"). On 2026-12-06
+// grimwiz freed the King with Hagnk's still full, and autosea stopped for want of a 2,100 Meat cheatsheet with 1,989 on
+// hand. No turn. KoLmafia records the emptying in lastEmptiedStorage.
+void as_emptyStorage()
+{
+	if(!can_interact())
+	{
+		return;		//Ronin or Hardcore: each pull counts
+	}
+	if(get_property("lastEmptiedStorage").to_int() != my_ascensions())
+	{
+		as_info("Out of Ronin, so emptying Hagnk's.");
+		cli_execute("pull all");
+	}
+	if(my_storage_meat() > 0)
+	{
+		as_info("Out of Ronin, so taking " + my_storage_meat() + " Meat out of Hagnk's.");
+		cli_execute("pull " + my_storage_meat() + " meat");
+	}
+}
+
 void main(string... args)
 {
 	//KoLmafia may pass "farm 50" as one argument or several; split it ourselves
@@ -160,6 +182,7 @@ void main(string... args)
 		as_printStatus();
 		return;
 	}
+	as_emptyStorage();
 	//"autosea diet": eat and drink for more adventures and stop there. autoslime, autodread and autohobo call it
 	//when they run out of adventures, so every script fills the organs the same way.
 	if(command == "diet")
