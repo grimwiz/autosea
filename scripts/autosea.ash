@@ -188,6 +188,7 @@ void main(string... args)
 	if(command == "diet")
 	{
 		int before = my_adventures();
+		as_landDiet = true;	//for other scripts' land adventures: Fishy is worth nothing there
 		as_dietNow();
 		as_info(my_adventures() > before ? "Ate and drank for " + (my_adventures() - before) + " more adventures."
 			: "Nothing worth eating or drinking for more adventures (fullness " + my_fullness() + "/" + fullness_limit()

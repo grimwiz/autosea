@@ -750,12 +750,10 @@ item as_spleenToBuy(int room)
 // cover today's adventures (plus moreAdventures about to be gained) that the other Fishy sources won't:
 // Fishy already running, the Skate Park lutz, the fishy pipe, and sushi while there's stomach room.
 // autosea_jellySpleen = false keeps none: autohobo sets it while it asks "autosea diet" to eat and drink for Hobopolis.
-int as_jellySpleenReserve(float moreAdventures)
+// Fishy turns today's sources other than spleen will give: Fishy already running, the Skate Park lutz, the fishy
+// pipe, and sushi while there's stomach room
+float as_fishyCovered()
 {
-	if(!as_setting("useSpleen", "true").to_boolean() || !as_setting("jellySpleen", "true").to_boolean())
-	{
-		return 0;
-	}
 	float covered = have_effect($effect[Fishy]);
 	if(get_property("skateParkStatus") == "ice" && !get_property("_skateBuff1").to_boolean())
 	{
@@ -770,8 +768,114 @@ int as_jellySpleenReserve(float moreAdventures)
 		int room = fullness_limit() - my_fullness() - as_fullnessReserve();
 		covered += 45 * floor(room / 3) + (room % 3 == 2 ? 20 : 0);	//maki, and a nigiri for 2 left over
 	}
-	float uncovered = my_adventures() + moreAdventures - covered;
+	return covered;
+}
+
+int as_jellySpleenReserve(float moreAdventures)
+{
+	if(!as_setting("useSpleen", "true").to_boolean() || !as_setting("jellySpleen", "true").to_boolean())
+	{
+		return 0;
+	}
+	float uncovered = my_adventures() + moreAdventures - as_fishyCovered();
 	return uncovered <= 0 ? 0 : ceil(uncovered / 10);
+}
+
+// ---------------------------------------------------------------- drinks and Fishy
+// "autosea diet" fills the organs for other scripts (autoslime, autodread, autohobo, nemesis.ash), which adventure
+// on land, where Fishy is worth nothing
+boolean as_landDiet = false;
+
+// sea adventures that adv adventures buy with fishy turns of Fishy: 1 turn each with Fishy, 2 without
+float as_seaTurns(float adv, float fishy)
+{
+	return fishy >= adv ? adv : (adv + fishy) / 2;
+}
+
+// Fishy turns to come: the other sources, and sea jelly for the spleen that's left (kept for it). On land, Fishy
+// is treated as covering everything, so drinks are judged on adventures alone.
+float as_fishyAhead()
+{
+	if(as_landDiet)
+	{
+		return 999999;
+	}
+	float fishy = as_fishyCovered();
+	if(as_setting("useSpleen", "true").to_boolean() && as_setting("jellySpleen", "true").to_boolean())
+	{
+		fishy += 10 * (spleen_limit() - my_spleen_use());
+	}
+	return fishy;
+}
+
+// booze that gives Fishy (Haymaker, Herringtini, Flaming Caipiranha, Centauri fish wine, ...), found once
+boolean[item] as_fishyDrinkList;
+boolean as_fishyDrinksListed = false;
+
+boolean[item] as_fishyDrinks()
+{
+	if(!as_fishyDrinksListed)
+	{
+		foreach it in $items[]
+		{
+			if(it.inebriety > 0 && effect_modifier(it, "Effect") == $effect[Fishy])
+			{
+				as_fishyDrinkList[it] = true;
+			}
+		}
+		as_fishyDrinksListed = true;
+	}
+	return as_fishyDrinkList;
+}
+
+int as_drinkFishy(item it)
+{
+	return effect_modifier(it, "Effect") == $effect[Fishy] ? numeric_modifier(it, "Effect Duration").to_int() : 0;
+}
+
+// a drink's adventures, with The Ode to Booze's 1 per drunkenness when you know it
+float as_drinkAdventures(item it)
+{
+	return as_avgAdventures(it) + (have_skill($skill[The Ode to Booze]) ? it.inebriety : 0);
+}
+
+// The drink that buys the most sea adventures per drunkenness, given adv adventures and fishy turns of Fishy to
+// come: the usual booze (autosea_booze), or one that gives Fishy (fishyOnly: only those). Its Fishy only counts
+// while Fishy is short of the adventures. Never one whose adventures cost more than a turn earns; a Fishy drink
+// must be owned or for sale at maxPrice or less.
+item as_bestDrink(int room, float adv, float fishy, boolean fishyOnly, int maxPrice)
+{
+	boolean[item] options;
+	foreach it in as_fishyDrinks()
+	{
+		if(available_amount(it) > 0 || (as_buyingAllowed() && mall_price(it) > 0 && mall_price(it) <= maxPrice))
+		{
+			options[it] = true;
+		}
+	}
+	item booze = as_setting("booze", "elemental caipiroska").to_item();
+	if(!fishyOnly && booze != $item[none] && (available_amount(booze) > 0 || mall_price(booze) <= maxPrice))
+	{
+		options[booze] = true;
+	}
+	item best = $item[none];
+	float bestGain = 0;
+	foreach it in options
+	{
+		if(it.inebriety <= 0 || it.inebriety > room || it.levelreq > my_level() || !is_unrestricted(it)
+			|| it.notes.contains_text("Vampyre") || it.notes.contains_text("Zombie")
+			|| mall_price(it) / max(1.0, as_drinkAdventures(it)) >= as_bestTurnValue())
+		{
+			continue;
+		}
+		float gain = (as_seaTurns(adv + as_drinkAdventures(it), fishy + as_drinkFishy(it)) - as_seaTurns(adv, fishy)) / it.inebriety;
+		if(gain > bestGain)
+		{
+			best = it;
+			bestGain = gain;
+		}
+	}
+	return best;
 }
 
 boolean as_dietSpleen()
@@ -863,22 +967,50 @@ boolean as_dietTopUp()
 	}
 	//an adventure is only worth buying for less than a turn earns
 	int maxPrice = min(as_setting("dietMaxPrice", "1000").to_int(), as_bestTurnValue() * 6);
-	//drinks first, in a batch under The Ode to Booze
-	item booze = as_setting("booze", "elemental caipiroska").to_item();
+	//drinks first, in a batch under The Ode to Booze: each the one that buys the most sea adventures per
+	//drunkenness, so a drink that gives Fishy beats autosea_booze while Fishy is short of the adventures
 	int batch = as_setting("boozeBatch", "5").to_int();
-	if(booze != $item[none] && booze.inebriety > 0 && inebriety_limit() - my_inebriety() >= booze.inebriety
-		&& mall_price(booze) / max(1.0, as_avgAdventures(booze) + booze.inebriety) < as_bestTurnValue())
+	int liver = inebriety_limit() - my_inebriety();
+	float adv = my_adventures();
+	float fishy = as_fishyAhead();
+	int[item] plan;
+	int planned = 0;
+	while(planned < batch)
 	{
-		int drinks = min(batch, (inebriety_limit() - my_inebriety()) / booze.inebriety);
-		if(as_fetch(drinks, booze) || (mall_price(booze) <= maxPrice && as_acquire(drinks, booze)) || item_amount(booze) > 0)
+		item next = as_bestDrink(liver, adv, fishy, false, maxPrice);
+		if(next == $item[none])
 		{
-			drinks = min(drinks, item_amount(booze));
-			as_odeFor(drinks * booze.inebriety);
-			as_info("Drinking " + drinks + " " + booze + (have_effect($effect[Ode to Booze]) > 0 ? " under The Ode to Booze." : "."));
-			//drinksilent: never stop an unattended run on KoLmafia's "drink without Ode?" question
-			drinksilent(drinks, booze);
-			return true;
+			break;
 		}
+		plan[next] += 1;
+		planned += 1;
+		liver -= next.inebriety;
+		adv += as_drinkAdventures(next);
+		fishy += as_drinkFishy(next);
+	}
+	int drunkenness = 0;
+	foreach it, n in plan
+	{
+		if(!as_fetch(n, it) && mall_price(it) <= maxPrice)
+		{
+			as_acquire(n, it);
+		}
+		plan[it] = min(n, item_amount(it));
+		drunkenness += plan[it] * it.inebriety;
+	}
+	if(drunkenness > 0)
+	{
+		as_odeFor(drunkenness);
+		foreach it, n in plan
+		{
+			if(n > 0)
+			{
+				as_info("Drinking " + n + " " + it + (have_effect($effect[Ode to Booze]) > 0 ? " under The Ode to Booze." : "."));
+				//drinksilent: never stop an unattended run on KoLmafia's "drink without Ode?" question
+				drinksilent(n, it);
+			}
+		}
+		return true;
 	}
 	//then food, keeping fullness for quest steps
 	item food = as_setting("food", "autumn-spice donut").to_item();
@@ -1112,10 +1244,23 @@ void as_ensureFishy(location loc)
 		if(jellyWorth && (as_fetch(1, $item[sea jelly]) || (mall_price($item[sea jelly]) <= as_setting("fishyMaxPrice", "1000").to_int() && as_acquire(1, $item[sea jelly]))))
 		{
 			chew(1, $item[sea jelly]);
-			if(!as_isFishy())
-			{
-				as_warn("Chewed a sea jelly but didn't get Fishy.");
-			}
+			if(as_isFishy()) return;
+			as_warn("Chewed a sea jelly but didn't get Fishy.");
+		}
+	}
+	//liver: a drink that gives Fishy (Haymaker, Herringtini, Centauri fish wine, ...), the one that buys the most
+	//sea adventures per drunkenness
+	if(as_setting("diet", "true").to_boolean())
+	{
+		int maxPrice = min(as_setting("dietMaxPrice", "1000").to_int(), as_bestTurnValue() * 6);
+		item drink = as_bestDrink(inebriety_limit() - my_inebriety(), my_adventures(), 0, true, maxPrice);
+		if(drink != $item[none] && as_acquire(1, drink))
+		{
+			as_odeFor(drink.inebriety);
+			as_info("Drinking a " + drink + " for Fishy" + (have_effect($effect[Ode to Booze]) > 0 ? ", under The Ode to Booze." : "."));
+			drinksilent(1, drink);
+			if(as_isFishy()) return;
+			as_warn("Drank a " + drink + " but didn't get Fishy.");
 		}
 	}
 }
