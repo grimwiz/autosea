@@ -4,6 +4,9 @@
 
 import <autosea/util.ash>
 
+// the five pearl zones, in the order status lists them
+boolean[location] AS_PEARL_ZONES = $locations[The Briniest Deepests, The Marinara Trench, Anemone Mine, Madness Reef, The Dive Bar];
+
 element as_pearlElement(location loc)
 {
 	switch(loc)
@@ -41,7 +44,7 @@ boolean as_pearlAvailable(location loc)
 int as_pearlsFoundToday()
 {
 	int found = 0;
-	foreach loc in $locations[The Briniest Deepests, The Marinara Trench, Anemone Mine, Madness Reef, The Dive Bar]
+	foreach loc in AS_PEARL_ZONES
 	{
 		if(!as_pearlAvailable(loc))
 		{

@@ -5,9 +5,11 @@ since r29000;
 // Before every adventure it re-reads the game state and runs the first task that has something to do.
 //
 // Usage (KoLmafia command line):
-//   autosea          run until Mom is rescued, adventures run low, or something is missing
+//   autosea          the quest as far as Mom, further only for an item not owned (this class's Hatred piece, the
+//                    Pocket Square of Loathing); stops when adventures run low or something is missing
 //   autosea status   show progress without adventuring
-//   autosea farm [N] the quest first, then farm meat and stats in the best safe sea zone (at most N turns in all)
+//   autosea farm [N] the quest as far as the boot (Big Brother, who sells the pearl zones' maps), further only for an
+//                    item not owned, then farm pearls, meat and stats in the best safe sea zone (at most N turns in all)
 //   autosea diet     eat and drink for more adventures (the other auto scripts call this when they run out)
 
 import <autosea/util.ash>
@@ -18,11 +20,19 @@ import <autosea/dad.ash>
 
 string as_currentTask;
 
-// runs the first task with something to do. Returns false when no task acted.
+// runs the first task with something to do, up to the quest's stop (as_questStop) and past it only for an item still
+// wanted. Returns false when no task acted.
 boolean as_runOneTask()
 {
+	boolean past = false;
+	boolean wanted = as_questItemWanted();
 	foreach i, name in as_taskOrder()
 	{
+		if(past && !wanted)
+		{
+			break;
+		}
+		past = past || name == as_questStop;
 		as_currentTask = name;
 		if(call boolean name())
 		{
@@ -71,6 +81,32 @@ void as_run()
 		}
 	}
 	as_printStatus();
+}
+
+// why the quest stopped where it did, for the line that says what happens next
+string as_questEndText(string dadNeeds)
+{
+	if(dadNeeds != "")
+	{
+		return "Dad Sea Monkee is next but needs " + dadNeeds;
+	}
+	if(as_dadBlocked && !as_dadDone())
+	{
+		return "Dad Sea Monkee isn't ready (the reason is above)";
+	}
+	if(as_lastUnsafeZone != $location[none])
+	{
+		return "The quest is held up: " + as_lastUnsafeZone + " is still too dangerous";
+	}
+	if(as_questItemWanted())
+	{
+		return "The quest has nothing it can do for now";
+	}
+	if(as_monkeeStep() >= 999)
+	{
+		return "The Sea Monkee quest is done";
+	}
+	return "The quest is as far as " + as_questStopName() + ", and nothing past it is needed (the Hatred piece and the Pocket Square of Loathing are owned)";
 }
 
 // "string..." so KoLmafia doesn't prompt for arguments when run from the Scripts menu
@@ -171,6 +207,10 @@ void main(string... args)
 	if(farmAfterQuest && count(words) > 1 && words[1].to_int() > 0)
 	{
 		as_turnLimit = my_turncount() + words[1].to_int();
+	}
+	if(farmAfterQuest)
+	{
+		as_questStop = "as_fishyPipe";
 	}
 	if(my_level() < 11)
 	{
@@ -280,8 +320,8 @@ void main(string... args)
 					//no farming on top: the reason stays the last thing in the log, and the turns stay for after
 					as_warn(as_stopReason + " Not farming the remaining " + my_adventures() + " adventures.");
 				}
-				//the temple boss is done: Dad Sea Monkee is what's left of the quest
-				else if(as_monkeeStep() >= 999 && my_adventures() > as_advReserve())
+				//the quest has gone as far as it goes for now (its stop, or Dad held back)
+				else if(my_adventures() > as_advReserve())
 				{
 					//Dad Sea Monkee held back only by a base stat (the Clothing of Loathing needs 150 of each): raising
 					//it is the next step of the quest, so farm for it with or without "farm" (user, 2026-11-19:
@@ -312,16 +352,13 @@ void main(string... args)
 					//then the turns left after questing go to farming (user, 2026-11-20)
 					else if(farmAfterQuest)
 					{
-						as_info((dadNeeds != "" ? "Dad Sea Monkee is next but needs " + dadNeeds
-							: as_dadBlocked && !as_dadDone() ? "Dad Sea Monkee isn't ready (the reason is above)" : "The Sea Monkee quest is done")
-							+ "; farming pearls, meat and stats with the remaining adventures (autosea farm).");
+						as_info(as_questEndText(dadNeeds) + "; farming pearls, meat and stats with the remaining adventures (autosea farm).");
 						as_farm(-1);
 					}
 					else
 					{
-						as_info((dadNeeds != "" ? "Dad Sea Monkee is next but needs " + dadNeeds
-							: as_dadBlocked && !as_dadDone() ? "Dad Sea Monkee isn't ready (the reason is above)" : "The Sea Monkee quest is done")
-							+ "; stopping with " + my_adventures() + " adventures left (\"autosea farm\" farms them after the quest).");
+						as_info(as_questEndText(dadNeeds) + "; stopping with " + my_adventures()
+							+ " adventures left (\"autosea farm\" farms them after the quest).");
 					}
 				}
 			}

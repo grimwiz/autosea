@@ -21,13 +21,15 @@ Update later with `git update`.
 ## Use
 
 ```
-autosea          do the Sea Monkee quest as far as it goes today, then stop (like autoscend)
+autosea          do the Sea Monkee quest as far as Mom today, then stop (like autoscend)
 autosea 20       the same, for at most 20 turns and one step at a time; no bedtime, so the rest of the day stays
 autosea status   show progress without adventuring
-autosea farm     the same, then farm pearls, meat and stats in the best safe sea zone with the turns left (autosea farm 50: at most 50 turns in all)
+autosea farm     the quest as far as the boot, then farm pearls, meat and stats in the best safe sea zone with the turns left (autosea farm 50: at most 50 turns in all)
 autosea diet     eat and drink for more adventures, then stop (the other auto scripts call this)
 autosea bedtime  once the day's adventures are spent: a nightcap and rollover gear (the other auto scripts call this)
 ```
+
+How far the quest goes: `autosea farm` stops at the boot (Big Brother rescued; his shop sells the pearl zones' maps), and plain `autosea` at Mom, whose rescue is worth it for the levelling. Past that it carries on only for an item you don't own: your class's "of Hatred" piece (Yog-Urt) or the Pocket Square of Loathing (Dad Sea Monkee). Dad's Instant Karma alone isn't worth his turns: about 170 sea turns from Mom to Dad, about 0.06 Karma a turn against about 0.17 for ascending.
 
 You need to be level 11 (the Old Man won't talk to you before then), and the deeper zones expect a strong level-13+ character. Autosea equips underwater breathing for you and your familiar using KoLmafia's maximizer (`maximize sea`), so you need at least one way to breathe underwater (for example a fishbowl or a diving helmet).
 

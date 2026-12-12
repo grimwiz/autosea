@@ -2332,6 +2332,24 @@ string[int] as_taskOrder()
 	return AS_TASKS;
 }
 
+// How far the quest goes (user, 2026-12-12: "sea quest can finish when the boot can be handed in, levelling makes going
+// to mom worthwhile, but to continue should only happen when questing for a needed item"; Mom "when using autosea with
+// no farm argument"). autosea farm stops at the boot (Big Brother, whose shop also sells the pearl zones' maps), plain
+// autosea at Mom. Past the stop a task runs only while the route leads to an item the account doesn't own: this class's
+// Hatred piece (Yog-Urt) or the Pocket Square of Loathing (Dad). Dad's Instant Karma alone isn't worth his turns: run
+// 108 took about 170 sea turns from Mom to Dad, 0.06 Karma a turn against about 0.17 for ascending.
+string as_questStop = "as_mom";
+
+string as_questStopName()
+{
+	return as_questStop == "as_fishyPipe" ? "the boot" : "Mom";
+}
+
+boolean as_questItemWanted()
+{
+	return as_wantScholar() || as_dadWanted();
+}
+
 string as_stateSignature()
 {
 	string sig = my_adventures() + "|" + my_fullness() + "|" + my_inebriety() + "|" + my_spleen_use() + "|";
@@ -2526,7 +2544,7 @@ void as_printStatus()
 	}
 	as_printSeaSkills();
 	print("Pearls found today:", "blue");
-	foreach loc in $locations[The Briniest Deepests, The Marinara Trench, Anemone Mine, Madness Reef, The Dive Bar]
+	foreach loc in AS_PEARL_ZONES
 	{
 		line(loc + " (" + as_pearlElement(loc) + ", resistance " + as_resistance(as_pearlElement(loc)) + ")", !as_pearlAvailable(loc));
 	}

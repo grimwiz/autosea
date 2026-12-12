@@ -55,7 +55,7 @@ as_farmZone[int] as_farmLadder()
 	if(as_setting("farmPearls", "true").to_boolean() && as_pearlsFoundToday() < as_setting("pearlsPerDay", "3").to_int())
 	{
 		location[int] pearls;
-		foreach loc in $locations[The Briniest Deepests, The Marinara Trench, Anemone Mine, Madness Reef, The Dive Bar]
+		foreach loc in AS_PEARL_ZONES
 		{
 			if(as_pearlAvailable(loc))
 			{
@@ -94,45 +94,11 @@ as_farmZone[int] as_farmLadder()
 
 string as_farmGear();
 
-// autosea farm opens the pearl zones without the rest of the Sea Monkee quest (user, 2026-12-01: the quests are for
-// Mom's buff, when levels are needed for Dread, or for a boss; "otherwise it can stop part way and farm for pearls when
-// the zones open, autosea farm can be the switch for this"). The quest's own first steps, in its order: the Old Man
-// (the sea), Little Brother, then Big Brother, whose rescue opens Grandpa's zone (quest step 4) and whose shop sells
-// the maps to the others (as_pearlMaps). Plain autosea still does the whole quest.
-string[int] AS_FARM_UNLOCK = {"as_oldMan", "as_sushiMat", "as_clownfish", "as_littleBrother", "as_bigBrother"};
-
+// The pearl zones' maps from Big Brother's shop (no turns): the quest steps before them (the Old Man, Little Brother,
+// Big Brother) are the quest route's, which autosea farm runs as far as the boot first (as_questStop).
 void as_farmOpenPearlZones()
 {
-	int stuck = 0;
-	while(as_monkeeStep() < 4 && my_adventures() > as_advReserve() && stuck < 3)
-	{
-		string before = as_stateSignature();
-		int turnsBefore = my_turncount();
-		boolean acted = false;
-		foreach i, name in AS_FARM_UNLOCK
-		{
-			if(call boolean name())
-			{
-				acted = true;
-				break;
-			}
-			if(as_stopReason != "")
-			{
-				break;
-			}
-		}
-		if(!acted || as_stopReason != "")
-		{
-			break;
-		}
-		stuck = my_turncount() == turnsBefore && as_stateSignature() == before ? stuck + 1 : 0;
-	}
-	if(as_stopReason != "")
-	{
-		as_warn("The pearl zones' quest steps stopped there; farming what's open.");
-		as_stopReason = "";
-	}
-	while(as_pearlMaps())	//no turns: the maps to the pearl zones not yet open
+	while(as_pearlMaps())
 	{
 	}
 }
