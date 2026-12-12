@@ -50,9 +50,10 @@ as_farmZone[int] as_farmLadder()
 		ladder[count(ladder)] = z;
 	}
 	//pearls first (about 80,000 meat each, one per zone per day). The zone with most progress goes first,
-	//so a started pearl is always finished before another is begun. Up to autosea_pearlsPerDay (default 3) a day,
-	//then meat (user, 2026-12-01: "goes straight to farming pearls, once 3 acquired then meat farm").
-	if(as_setting("farmPearls", "true").to_boolean() && as_pearlsFoundToday() < as_setting("pearlsPerDay", "3").to_int())
+	//so a started pearl is always finished before another is begun. Up to autosea_pearlsPerDay (default 5, all five
+	//zones) a day, then meat (user, 2026-12-01: "goes straight to farming pearls, once 3 acquired then meat farm";
+	//2026-12-12: "now we have mall selling, get 5 pearls/day").
+	if(as_setting("farmPearls", "true").to_boolean() && as_pearlsFoundToday() < as_setting("pearlsPerDay", "5").to_int())
 	{
 		location[int] pearls;
 		foreach loc in AS_PEARL_ZONES
