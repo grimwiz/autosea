@@ -208,6 +208,8 @@ void main(string... args)
 	{
 		as_turnLimit = my_turncount() + words[1].to_int();
 	}
+	//"autosea farm pearls": the same, but the farm after the quest stops after today's pearls (as_farmPearlsOnly)
+	boolean pearlsOnly = farmAfterQuest && count(words) > 1 && words[1] == "pearls";
 	if(farmAfterQuest)
 	{
 		as_questStop = "as_fishyPipe";
@@ -279,7 +281,9 @@ void main(string... args)
 			boolean questAgain = false;		//a farm reached what the quest was waiting for: quest before farming more
 			if(command == "farm" && my_path() == $path[11,037 Leagues Under the Sea])
 			{
+				as_farmPearlsOnly = pearlsOnly;
 				as_farm(-1);	//no quest route in the path: farm only (until adventures or "autosea farm N" run out)
+				as_farmPearlsOnly = false;
 			}
 			else if(command == "collect")
 			{
@@ -352,8 +356,11 @@ void main(string... args)
 					//then the turns left after questing go to farming (user, 2026-11-20)
 					else if(farmAfterQuest)
 					{
-						as_info(as_questEndText(dadNeeds) + "; farming pearls, meat and stats with the remaining adventures (autosea farm).");
+						as_info(as_questEndText(dadNeeds) + (pearlsOnly ? "; farming today's pearls (autosea farm pearls)."
+							: "; farming pearls, meat and stats with the remaining adventures (autosea farm)."));
+						as_farmPearlsOnly = pearlsOnly;
 						as_farm(-1);
+						as_farmPearlsOnly = false;
 					}
 					else
 					{

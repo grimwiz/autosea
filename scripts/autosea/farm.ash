@@ -424,10 +424,22 @@ int as_totalSubstats()
 }
 
 // turns < 0: farm until adventures run out, eating and drinking for more as autosea's diet allows
+// "autosea farm pearls": the after-quest farm stops once today's pearls are found (autosea_pearlsPerDay), or when no
+// pearl zone can be farmed, instead of farming meat and stats; no bedtime, so the turns left stay (user, 2026-12-15:
+// "works as normal, unlocking zones and farming the pearl zones but then stops after the 5th pearl").
+boolean as_farmPearlsOnly = false;
+
 boolean as_farmMoreTurns(int turns, int startTurns)
 {
 	if(as_turnLimitReached())
 	{
+		return false;
+	}
+	if(as_farmPearlsOnly && as_pearlsFoundToday() >= as_setting("pearlsPerDay", "5").to_int())
+	{
+		as_stopReason = "Today's " + as_pearlsFoundToday() + " pearls are found; stopping with " + my_adventures()
+			+ " adventures left (autosea farm pearls).";
+		as_info(as_stopReason);
 		return false;
 	}
 	if(as_farmUntilStat != $stat[none] && my_basestat(as_farmUntilStat) >= as_farmUntilBase)
@@ -480,6 +492,13 @@ void as_farm(int turns)
 			if(next == $location[none])
 			{
 				as_warn("No sea zone is safe to farm with your current gear and stats.");
+				break;
+			}
+			if(as_farmPearlsOnly && as_pearlProperty(next) == "")
+			{
+				as_stopReason = "No pearl zone can be farmed now (" + as_pearlsFoundToday() + " pearls found today); stopping with "
+					+ my_adventures() + " adventures left (autosea farm pearls).";
+				as_warn(as_stopReason);
 				break;
 			}
 			monster target = as_trackTarget(next);	//judged with the zone's gear on

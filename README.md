@@ -25,6 +25,7 @@ autosea          do the Sea Monkee quest as far as Mom today, then stop (like au
 autosea 20       the same, for at most 20 turns and one step at a time; no bedtime, so the rest of the day stays
 autosea status   show progress without adventuring
 autosea farm     the quest as far as the boot, then farm pearls, meat and stats in the best safe sea zone with the turns left (autosea farm 50: at most 50 turns in all)
+autosea farm pearls  the same, but stop once today's pearls are found (autosea_pearlsPerDay), or when no pearl zone can be farmed; no bedtime, the turns left stay
 autosea diet     eat and drink for more adventures, then stop (the other auto scripts call this)
 autosea bedtime  once the day's adventures are spent: a nightcap and rollover gear (the other auto scripts call this)
 ```
