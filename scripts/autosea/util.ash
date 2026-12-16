@@ -1,5 +1,8 @@
 // autosea utilities: logging, settings, preference save/restore, the adventure wrapper.
 
+// helpers shared with autokol and the other auto scripts (autokol's repo), such as the hoverboard's daily count
+import <autokol/autokol_common.ash>
+
 // ---------------------------------------------------------------- logging
 
 void as_info(string msg)
@@ -380,6 +383,10 @@ boolean as_equipForSea(string extra)
 	if(as_maximizeExtra() != "")
 	{
 		expr += ", " + as_maximizeExtra();
+	}
+	if(autokol_hoverboardTerm() != "")
+	{
+		expr += ", " + autokol_hoverboardTerm();	//done its 40 adventures today (autokol_common.ash)
 	}
 	if(extra != "")
 	{
@@ -865,6 +872,11 @@ boolean as_adv(location loc, string extraMaximize, string filter)
 	{
 		as_debug("defensive gear makes " + loc + " safe");
 	}
+	//the hoverboard comes off after its 40th adventure today, and the maximizer fills the slot (autokol_common.ash)
+	if(autokol_hoverboardOff())
+	{
+		as_equipForSea(extraMaximize + (extraMaximize == "" ? "" : ", ") + autokol_hoverboardTerm());
+	}
 	if(!as_zoneIsSafe(loc))
 	{
 		return false;
@@ -897,6 +909,7 @@ boolean as_adv(location loc, string extraMaximize, string filter)
 	{
 		visit_url("adventure.php?action=ignorewarning&whichzone=" + loc.id);
 	}
+	autokol_hoverboardCount();
 	if(adv1(loc, -1, filter))
 	{
 		if(my_turncount() > turnsBefore)
