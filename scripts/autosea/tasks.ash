@@ -54,6 +54,19 @@ boolean as_wantHelmet()
 
 // ---------------------------------------------------------------- buying
 
+// Quest purchases never take Meat below autosea_questMeatReserve (2,000): that's kept for food, drink, spleen and
+// Fishy, the turns that keep the quest going (user, 2026-12-16: "the problem is of overspending on quest items and
+// falling down a hole unable to keep playing ... stopping quest purchases using the last 2k meat"). On 2026-12-16
+// autogrim spent down to 26 Meat on the quest and couldn't buy Fishy or food. as_questBuying is on while the quest runs
+// (as_questLoop); the diet and Fishy buy with as_buyingForTurns on, so they may use the reserve.
+boolean as_questBuying = false;
+boolean as_buyingForTurns = false;
+
+int as_questMeatReserve()
+{
+	return as_setting("questMeatReserve", "2000").to_int();
+}
+
 boolean as_buyingAllowed()
 {
 	return can_interact() && as_setting("buy", "true").to_boolean();
@@ -588,6 +601,12 @@ boolean as_acquire(int qty, item it)
 		as_warn("Need " + it + " but it costs about " + price + ", over autosea_maxPrice (" + as_maxPrice() + ").");
 		return as_acquireAnyway(qty, it);
 	}
+	if(as_questBuying && !as_buyingForTurns && my_meat() - missing * price < as_questMeatReserve())
+	{
+		as_warn("Need " + missing + " " + it + " (about " + (missing * price) + " Meat) for the quest, but that would leave less than "
+			+ as_questMeatReserve() + " Meat for food and Fishy (autosea_questMeatReserve); not buying.");
+		return as_acquireAnyway(qty, it);
+	}
 	as_info("Buying " + missing + " " + it + " (about " + price + " each).");
 	int bought = buy(missing, it, as_maxPrice());
 	if(item_amount(it) < qty)
@@ -1090,7 +1109,7 @@ item as_bestFood(int room, float adv, float fishy, boolean fishyOnly, int maxPri
 	return as_bestConsumable(true, room, adv, fishy, fishyOnly, maxPrice);
 }
 
-boolean as_dietSpleen()
+boolean as_dietSpleenForTurns()
 {
 	if(!as_setting("diet", "true").to_boolean() || !as_setting("useSpleen", "true").to_boolean())
 	{
@@ -1157,6 +1176,21 @@ boolean as_dietSpleen()
 	return acted;
 }
 
+// with the diet and Fishy exempt from the quest's Meat reserve (as_questMeatReserve)
+boolean as_dietSpleen()
+{
+	boolean was = as_buyingForTurns;
+	as_buyingForTurns = true;
+	try
+	{
+		return as_dietSpleenForTurns();
+	}
+	finally
+	{
+		as_buyingForTurns = was;
+	}
+}
+
 // the diet as a task of its own, first in the list: it has to run even when there are too few adventures
 // left to adventure (that's exactly when food and drink are needed)
 boolean as_dietTopUp();
@@ -1171,7 +1205,7 @@ boolean as_dietTask()
 void as_odeFor(int turns);
 
 // eat or drink when adventures run low; never touches the worktea fullness
-boolean as_dietTopUp()
+boolean as_dietTopUpForTurns()
 {
 	if(!as_setting("diet", "true").to_boolean() || my_adventures() > as_advReserve() + as_setting("dietAt", "6").to_int())
 	{
@@ -1258,6 +1292,21 @@ boolean as_dietTopUp()
 		}
 	}
 	return ate;
+}
+
+// with the diet and Fishy exempt from the quest's Meat reserve (as_questMeatReserve)
+boolean as_dietTopUp()
+{
+	boolean was = as_buyingForTurns;
+	as_buyingForTurns = true;
+	try
+	{
+		return as_dietTopUpForTurns();
+	}
+	finally
+	{
+		as_buyingForTurns = was;
+	}
 }
 
 // The Ode to Booze for at least this many turns before drinking, if you know it
@@ -1450,7 +1499,7 @@ void as_ensureFishy()
 	as_ensureFishy(get_property("autosea_lastFarmZone").to_location());
 }
 
-void as_ensureFishy(location loc)
+void as_ensureFishyForTurns(location loc)
 {
 	if(as_isFishy())
 	{
@@ -1546,6 +1595,21 @@ void as_ensureFishy(location loc)
 			if(as_isFishy()) return;
 			as_warn("Ate a " + food + " but didn't get Fishy.");
 		}
+	}
+}
+
+// with the diet and Fishy exempt from the quest's Meat reserve (as_questMeatReserve)
+void as_ensureFishy(location loc)
+{
+	boolean was = as_buyingForTurns;
+	as_buyingForTurns = true;
+	try
+	{
+		as_ensureFishyForTurns(loc);
+	}
+	finally
+	{
+		as_buyingForTurns = was;
 	}
 }
 

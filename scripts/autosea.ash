@@ -123,7 +123,15 @@ void as_questLoop()
 	{
 		as_lastUnsafeZone = $location[none];
 		as_waitTurns = 0;
-		as_run();
+		as_questBuying = true;
+		try
+		{
+			as_run();
+		}
+		finally
+		{
+			as_questBuying = false;
+		}
 		if(as_stopReason != "")
 		{
 			return;
