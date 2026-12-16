@@ -451,6 +451,71 @@ boolean as_farmMoreTurns(int turns, int startTurns)
 
 void as_farm(int turns);
 
+// The quest's Meat farm when HP can't be restored (no MP for healing, no Meat to buy it): the hardest land zone that
+// the HP on hand survives, no healing, until Meat reaches target (user, 2026-12-16: "the hardest that is safe and
+// doesnt need heals", e.g. the pyramid; that day autogrim stopped at 3 Meat and 130/949 HP, unable to heal for
+// the Briniest Deepests). Only all-combat zones are listed: their non-combats would need choices set.
+void as_farmMeatOnLand(int target)
+{
+	string hpAuto = get_property("hpAutoRecovery");
+	string mpAuto = get_property("mpAutoRecovery");
+	int startTurns = my_turncount();
+	int startMeat = my_meat();
+	//KoLmafia's own between-fight recovery would fail for want of MP and Meat and stop the adventure
+	set_property("hpAutoRecovery", "-0.05");
+	set_property("mpAutoRecovery", "-0.05");
+	try
+	{
+		while(my_meat() < target && as_haveAdventures() && !as_turnLimitReached())
+		{
+			string expr = "meat, 0.5 hp, 2 dr";
+			if(autokol_hoverboardTerm() != "")
+			{
+				expr += ", " + autokol_hoverboardTerm();	//done its 40 adventures today (autokol_common.ash)
+			}
+			maximize(expr, false);
+			int rounds = as_setting("dangerRounds", "4").to_int();
+			location zone = $location[none];
+			int hardest = 0;
+			foreach loc in $locations[The Middle Chamber]
+			{
+				if(!can_adventure(loc))
+				{
+					continue;
+				}
+				set_location(loc);
+				int dmg = as_worstDamage(loc);
+				if(dmg * rounds < my_hp() && (zone == $location[none] || dmg > hardest))
+				{
+					zone = loc;
+					hardest = dmg;
+				}
+			}
+			if(zone == $location[none])
+			{
+				as_warn("No land zone is safe on " + my_hp() + " HP; stopping the Meat farm.");
+				break;
+			}
+			if(my_turncount() == startTurns)
+			{
+				as_info("Can't heal; farming Meat in " + zone + " on " + my_hp() + "/" + my_maxhp() + " HP, up to " + target + ".");
+			}
+			autokol_hoverboardCount();
+			if(!adv1(zone, -1, "") || (get_property("_lastCombatLost").to_boolean() && current_round() == 0))
+			{
+				as_warn("The fight in " + zone + " didn't go through or was lost; stopping the Meat farm.");
+				break;
+			}
+		}
+	}
+	finally
+	{
+		set_property("hpAutoRecovery", hpAuto);
+		set_property("mpAutoRecovery", mpAuto);
+	}
+	as_info("Farmed " + (my_turncount() - startTurns) + " turns on land: " + (my_meat() - startMeat) + " Meat.");
+}
+
 // The quest's Meat farm (as_questLoop): the meat goal, no pearls, until Meat reaches target or adventures run out.
 void as_farmMeat(int target)
 {
@@ -459,6 +524,7 @@ void as_farmMeat(int target)
 	as_farmGoalOverride = "meat";
 	as_farmPearlsOnly = false;
 	as_farmUntilMeat = target;
+	as_cantHeal = false;
 	try
 	{
 		as_farm(-1);
@@ -468,6 +534,10 @@ void as_farmMeat(int target)
 		as_farmGoalOverride = oldGoal;
 		as_farmPearlsOnly = oldPearls;
 		as_farmUntilMeat = 0;
+	}
+	if(as_cantHeal && my_meat() < target)
+	{
+		as_farmMeatOnLand(target);
 	}
 }
 

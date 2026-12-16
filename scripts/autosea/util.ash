@@ -446,6 +446,7 @@ location as_lastUnsafeZone = $location[none];
 // lose Meat; the 2,000 kept pays for the Fishy and healing the farm needs to start.
 boolean as_inQuest = false;		// on while the quest runs (as_questLoop)
 boolean as_meatShort = false;	// a quest adventure was refused for Meat: the quest loop farms Meat
+boolean as_cantHeal = false;	// as_adv found HP too low and couldn't restore it (no MP, no Meat)
 
 int as_questMeatReserve()
 {
@@ -906,6 +907,7 @@ boolean as_adv(location loc, string extraMaximize, string filter)
 	if(!as_recover())
 	{
 		as_warn("Couldn't recover enough HP to adventure safely (" + my_hp() + "/" + my_maxhp() + ").");
+		as_cantHeal = true;
 		return false;
 	}
 	if(!can_adventure(loc))
