@@ -461,12 +461,6 @@ boolean as_zoneSafeQuiet(location loc)
 	{
 		return true;
 	}
-	//KoL won't let you in below the zone's recommended main stat ("It is recommended that you have at least 400 ...";
-	//autogrim, level 15, at the Octopus's Garden 2026-12-16): the quest loop farms an achievable zone meanwhile
-	if(my_buffedstat(my_primestat()) < loc.recommended_stat)
-	{
-		return false;
-	}
 	return as_worstDamage(loc) * as_setting("dangerRounds", "4").to_int() < my_maxhp() * 0.9;
 }
 
@@ -480,12 +474,6 @@ boolean as_zoneIsSafe(location loc)
 	int worst = as_worstDamage(loc);
 	monster worstMonster = as_worstMonster;
 	as_lastUnsafeZone = loc;
-	if(!(as_reportedZones contains loc) && my_buffedstat(my_primestat()) < loc.recommended_stat)
-	{
-		as_reportedZones[loc] = true;
-		as_warn("Skipping " + loc + ": KoL recommends " + loc.recommended_stat + " " + my_primestat() + " and you have "
-			+ my_buffedstat(my_primestat()) + "; farming an achievable zone first.");
-	}
 	if(!(as_reportedZones contains loc))
 	{
 		as_reportedZones[loc] = true;
@@ -869,6 +857,14 @@ boolean as_adv(location loc, string extraMaximize, string filter)
 		itemsBefore[it] = item_amount(it);
 	}
 	string dolphinBefore = get_property("dolphinItem");
+	//Below a zone's recommended main stat KoL shows a warning instead of the adventure, and KoLmafia stops on it. Its
+	//"Adventure here anyway" button starts the fight, which adv1 then plays; whether the zone is safe is autosea's own
+	//danger check (user, 2026-12-16: "the kolmafia recommended stat barrier might be pessimistic"; autogrim then won 10
+	//of 10 in the Briny Deeps at 299 of the 310 recommended)
+	if(my_buffedstat(my_primestat()) < loc.recommended_stat)
+	{
+		visit_url("adventure.php?action=ignorewarning&whichzone=" + loc.id);
+	}
 	if(adv1(loc, -1, filter))
 	{
 		if(my_turncount() > turnsBefore)
