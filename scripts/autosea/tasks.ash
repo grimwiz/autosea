@@ -161,11 +161,6 @@ float as_sandDollarsIn(item it)
 	return 0;
 }
 
-// Meat farming for a purchase (as_farmMeatFor, farm.ash), run by the quest loop while it waits (as_waitTurns): each
-// turn buys as many of the item as the Meat on hand pays for, and the farm stops once as_farmBuyQty are held
-item as_farmBuyItem = $item[none];
-int as_farmBuyQty = 0;
-
 void as_openSandDollarContainers()
 {
 	foreach c in $items[Mer-kin thingpouch, mermaid's purse, slimy chest, rockfish stomach, damp old wallet]
@@ -520,21 +515,6 @@ boolean as_acquireAnyway(int qty, item it)
 			as_info("The mall can't supply " + (qty - item_amount(it)) + " sand dollars, so farming them in " + src.loc
 				+ " (about " + to_string(1 / max(0.001, src.turns), "%.2f") + " a turn).");
 			return as_collect(qty, it, src, 999999);
-		}
-		//no zone drops them at the item drop worn: farm Meat and buy them one at a time as it comes in, so each bought
-		//one is kept (user, 2026-12-16, on autogrim stopping with 26 Meat and 25 adventures: "bullet 2 is good", then
-		//"shortfall is measured per item, not per set when farming"). 10 turns at a time, through the quest loop's wait
-		//(as_waitTurns), which then re-runs the quest: stats rise and zones open as it farms, so another step, or
-		//collecting them as drops, may be possible by then (user: "as farming happens, stats increase and other zones
-		//open")
-		int price = mall_price(it);
-		if(item_amount(it) < qty && price > 0 && price <= as_maxPrice() && as_buyingAllowed() && as_farmBuyItem == $item[none])
-		{
-			as_info("Farming Meat for " + (qty - item_amount(it)) + " sand dollars, buying each as the Meat comes in (about "
-				+ price + " each, " + my_meat() + " Meat on hand), then back to the quest after 10 turns.");
-			as_farmBuyItem = it;
-			as_farmBuyQty = qty;
-			as_waitTurns = max(as_waitTurns, 10);
 		}
 		return item_amount(it) >= qty;
 	}

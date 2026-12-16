@@ -123,8 +123,6 @@ void as_questLoop()
 	{
 		as_lastUnsafeZone = $location[none];
 		as_waitTurns = 0;
-		as_farmBuyItem = $item[none];	//a purchase to farm Meat for, set by a task this pass (as_acquireAnyway)
-		as_farmBuyQty = 0;
 		as_run();
 		if(as_stopReason != "")
 		{
@@ -136,14 +134,7 @@ void as_questLoop()
 			//something has to wear off (or roll over) before the quest can continue: farm in the meantime
 			as_info("Farming " + as_waitTurns + " turns while waiting (autosea_farmWhileWaiting).");
 			int waited = my_turncount();
-			if(as_farmBuyItem != $item[none])
-			{
-				as_farmMeatFor(as_farmBuyItem, as_farmBuyQty, as_waitTurns);
-			}
-			else
-			{
-				as_farm(as_waitTurns);
-			}
+			as_farm(as_waitTurns);
 			if(my_turncount() == waited)
 			{
 				return;
