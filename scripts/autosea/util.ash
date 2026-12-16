@@ -461,6 +461,12 @@ boolean as_zoneSafeQuiet(location loc)
 	{
 		return true;
 	}
+	//KoL won't let you in below the zone's recommended main stat ("It is recommended that you have at least 400 ...";
+	//autogrim, level 15, at the Octopus's Garden 2026-12-16): the quest loop farms an achievable zone meanwhile
+	if(my_buffedstat(my_primestat()) < loc.recommended_stat)
+	{
+		return false;
+	}
 	return as_worstDamage(loc) * as_setting("dangerRounds", "4").to_int() < my_maxhp() * 0.9;
 }
 
@@ -474,6 +480,12 @@ boolean as_zoneIsSafe(location loc)
 	int worst = as_worstDamage(loc);
 	monster worstMonster = as_worstMonster;
 	as_lastUnsafeZone = loc;
+	if(!(as_reportedZones contains loc) && my_buffedstat(my_primestat()) < loc.recommended_stat)
+	{
+		as_reportedZones[loc] = true;
+		as_warn("Skipping " + loc + ": KoL recommends " + loc.recommended_stat + " " + my_primestat() + " and you have "
+			+ my_buffedstat(my_primestat()) + "; farming an achievable zone first.");
+	}
 	if(!(as_reportedZones contains loc))
 	{
 		as_reportedZones[loc] = true;
