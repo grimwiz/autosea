@@ -161,9 +161,11 @@ float as_sandDollarsIn(item it)
 	return 0;
 }
 
-// Meat farming for a purchase (as_farmMeatFor, farm.ash): farm stops once Meat on hand reaches this
-int as_farmUntilMeat = 0;
-boolean as_farmMeatFor(int meat);
+// Meat farming for a purchase (as_farmMeatFor, farm.ash): each turn buys as many of the item as the Meat on hand pays for,
+// and the farm stops once as_farmBuyQty are held
+item as_farmBuyItem = $item[none];
+int as_farmBuyQty = 0;
+boolean as_farmMeatFor(item it, int qty);
 
 void as_openSandDollarContainers()
 {
@@ -520,23 +522,15 @@ boolean as_acquireAnyway(int qty, item it)
 				+ " (about " + to_string(1 / max(0.001, src.turns), "%.2f") + " a turn).");
 			return as_collect(qty, it, src, 999999);
 		}
-		//no zone drops them at the item drop worn: farm the Meat to buy them, then buy them (user, 2026-12-16, on
-		//autogrim stopping with 26 Meat and 25 adventures: "bullet 2 is good"). 10% over today's price, as the cheapest
-		//stores sell out.
-		int short = qty - item_amount(it);
+		//no zone drops them at the item drop worn: farm Meat and buy them one at a time as it comes in, so each bought
+		//one is kept (user, 2026-12-16, on autogrim stopping with 26 Meat and 25 adventures: "bullet 2 is good", then
+		//"shortfall is measured per item, not per set when farming")
 		int price = mall_price(it);
-		if(short > 0 && price > 0 && price <= as_maxPrice() && as_buyingAllowed() && as_farmUntilMeat == 0)
+		if(item_amount(it) < qty && price > 0 && price <= as_maxPrice() && as_buyingAllowed() && as_farmBuyItem == $item[none])
 		{
-			int target = ceil(short * price * 1.1);
-			if(my_meat() < target)
-			{
-				as_info("Farming Meat for " + short + " sand dollars (" + target + " Meat, " + my_meat() + " on hand).");
-				as_farmMeatFor(target);
-			}
-			if(my_meat() >= target)
-			{
-				buy(short, it, as_maxPrice());
-			}
+			as_info("Farming Meat for " + (qty - item_amount(it)) + " sand dollars, buying each as the Meat comes in (about "
+				+ price + " each, " + my_meat() + " Meat on hand).");
+			as_farmMeatFor(it, qty);
 		}
 		return item_amount(it) >= qty;
 	}

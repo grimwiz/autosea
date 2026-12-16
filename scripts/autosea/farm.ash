@@ -432,9 +432,19 @@ boolean as_farmMoreTurns(int turns, int startTurns)
 	{
 		return false;
 	}
-	if(as_farmUntilMeat > 0 && my_meat() >= as_farmUntilMeat)
+	if(as_farmBuyItem != $item[none])
 	{
-		return false;
+		//buy what the Meat on hand pays for now, then stop once enough are held
+		int price = mall_price(as_farmBuyItem);
+		int n = price > 0 ? min(as_farmBuyQty - item_amount(as_farmBuyItem), my_meat() / price) : 0;
+		if(n > 0)
+		{
+			buy(n, as_farmBuyItem, as_maxPrice());
+		}
+		if(item_amount(as_farmBuyItem) >= as_farmBuyQty)
+		{
+			return false;
+		}
 	}
 	if(turns >= 0)
 	{
@@ -450,15 +460,17 @@ boolean as_farmMoreTurns(int turns, int startTurns)
 
 void as_farm(int turns);
 
-// Farms Meat (the meat goal, not pearls only) until Meat on hand reaches meat or the adventures run out, for something
-// the quest has to buy (as_acquireAnyway's sand dollars). True if it got there.
-boolean as_farmMeatFor(int meat)
+// Farms Meat (the meat goal, not pearls only) for something the quest has to buy (as_acquireAnyway's sand dollars),
+// buying it a few at a time as the Meat comes in (as_farmMoreTurns), until qty are held or the adventures run out.
+// True if they're held.
+boolean as_farmMeatFor(item it, int qty)
 {
 	string oldGoal = as_farmGoalOverride;
 	boolean oldPearls = as_farmPearlsOnly;
 	as_farmGoalOverride = "meat";
 	as_farmPearlsOnly = false;
-	as_farmUntilMeat = meat;
+	as_farmBuyItem = it;
+	as_farmBuyQty = qty;
 	try
 	{
 		as_farm(-1);
@@ -467,9 +479,10 @@ boolean as_farmMeatFor(int meat)
 	{
 		as_farmGoalOverride = oldGoal;
 		as_farmPearlsOnly = oldPearls;
-		as_farmUntilMeat = 0;
+		as_farmBuyItem = $item[none];
+		as_farmBuyQty = 0;
 	}
-	return my_meat() >= meat;
+	return item_amount(it) >= qty;
 }
 
 void as_farm(int turns)
