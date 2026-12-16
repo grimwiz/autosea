@@ -144,6 +144,34 @@ string as_collectGear(location loc)
 
 int as_whistleCost();
 
+// Sand dollars a drop brings: the sand dollar itself, and the containers that hold them, at their average (wiki: Sand
+// dollar, 2026-12-16). Counted when collecting sand dollars, and opened as they drop (as_openSandDollarContainers).
+// User, 2026-12-16: "sand dollars get farmed in various zones ... this should not be a fatal exit".
+float as_sandDollarsIn(item it)
+{
+	switch(it)
+	{
+		case $item[sand dollar]: return 1;
+		case $item[Mer-kin thingpouch]: return 2;	//0-4
+		case $item[mermaid's purse]: return 2;		//1-3
+		case $item[slimy chest]: return 4;			//3-5
+		case $item[rockfish stomach]: return 1;		//0-2
+		case $item[damp old wallet]: return 60;		//about 60
+	}
+	return 0;
+}
+
+void as_openSandDollarContainers()
+{
+	foreach c in $items[Mer-kin thingpouch, mermaid's purse, slimy chest, rockfish stomach, damp old wallet]
+	{
+		if(item_amount(c) > 0)
+		{
+			use(item_amount(c), c);
+		}
+	}
+}
+
 as_source as_dropSource(item it)
 {
 	as_source best;
@@ -167,18 +195,21 @@ as_source as_dropSource(item it)
 		{
 			foreach i, d in item_drops_array(m)
 			{
-				if(d.drop != it || d.rate <= 0 || !as_dropApplies(d.drop, d.type, loc))
+				//how many of it the drop brings: sand dollars also come in containers (as_sandDollarsIn)
+				float qty = it == $item[sand dollar] ? as_sandDollarsIn(d.drop) : d.drop == it ? 1 : 0;
+				if(qty <= 0 || d.rate <= 0 || !as_dropApplies(d.drop, d.type, loc))
 				{
 					continue;
 				}
 				float chance = d.type.contains_text("f") ? d.rate / 100 : min(1.0, d.rate / 100 * max(0.0, 1 + netItem / 100));
-				float stolen = chase && !d.type.contains_text("f") ? (1 - chance) * min(1.0, d.rate / 100 * pressure) : 0;
-				perFight += w * (chance + stolen);
+				//a dolphin whistle chases only the item itself, not a container
+				float stolen = chase && d.drop == it && !d.type.contains_text("f") ? (1 - chance) * min(1.0, d.rate / 100 * pressure) : 0;
+				perFight += w * (chance + stolen) * qty;
 				recoveries += w * stolen;
-				if(chance + stolen > targetChance)
+				if((chance + stolen) * qty > targetChance)
 				{
 					target = m;
-					targetChance = chance + stolen;
+					targetChance = (chance + stolen) * qty;
 				}
 			}
 		}
@@ -278,6 +309,10 @@ boolean as_collect(int qty, item it, as_source src, int limit)
 			if(!as_seaAdv(src.loc, gear, "as_trackFilter"))
 			{
 				break;
+			}
+			if(it == $item[sand dollar])
+			{
+				as_openSandDollarContainers();
 			}
 		}
 	}
@@ -467,6 +502,21 @@ boolean as_acquireAnyway(int qty, item it)
 	if(as_make(qty, it))
 	{
 		return true;
+	}
+	//Big Brother's currency: what the mall can't supply is farmed with the turns there are, however long that takes, not
+	//given up on (user, 2026-12-16: "sand dollars get farmed in various zones ... this should not be a fatal exit");
+	//unfinished, it carries on next time
+	if(it == $item[sand dollar] && !as_collecting && as_setting("collect", "true").to_boolean())
+	{
+		as_openSandDollarContainers();
+		as_source src = as_dropSource(it);
+		if(item_amount(it) < qty && src.how == "collect")
+		{
+			as_info("The mall can't supply " + (qty - item_amount(it)) + " sand dollars, so farming them in " + src.loc
+				+ " (about " + to_string(1 / max(0.001, src.turns), "%.2f") + " a turn).");
+			return as_collect(qty, it, src, 999999);
+		}
+		return item_amount(it) >= qty;
 	}
 	if(!as_collecting && as_setting("collect", "true").to_boolean())
 	{
