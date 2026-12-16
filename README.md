@@ -25,7 +25,7 @@ autosea          do the Sea Monkee quest as far as Mom today, then stop (like au
 autosea 20       the same, for at most 20 turns and one step at a time; no bedtime, so the rest of the day stays
 autosea status   show progress without adventuring
 autosea farm     the quest as far as the boot, then farm pearls, meat and stats in the best safe sea zone with the turns left (autosea farm 50: at most 50 turns in all)
-autosea farm pearls  the same, but stop once today's pearls are found (autosea_pearlsPerDay), or when no pearl zone can be farmed; no bedtime, the turns left stay
+autosea farm pearls  the quest only as far as the boot (never on for a wanted item), then pearls; stop once today's pearls are found (autosea_pearlsPerDay), or when no pearl zone can be farmed; no bedtime, the turns left stay
 autosea diet     eat and drink for more adventures, then stop (the other auto scripts call this)
 autosea bedtime  once the day's adventures are spent: a nightcap and rollover gear (the other auto scripts call this)
 ```
@@ -167,7 +167,7 @@ Once Grandpa is found, autosea asks any of his stories you haven't heard yet (`a
   The drop weights come from the zone's monsters: their base meat, and what each extra 1% of item drop adds in drop value at mall prices. Every sea zone has a pressure penalty on meat and item drop (−75% in the Briniest Deepests, −100% in the Corral). Autosea tells KoLmafia which zone it's dressing for, so the maximizer counts that penalty and the "better diver" gear that offsets it (such as the aquamariner's necklace and ring). Pearl zones add the zone's resistance (up to 18) to every profile. The choice is made again every 10 adventures, so it moves back to greedy gear as you get stronger. A saved `autosea_farmOutfit` replaces all of this.
 - **Familiar:** `autosea_farmFamiliar` (default Grouper Groupie, if you have it).
 - **Organs left open:** farm mode doesn't fill your stomach, liver or spleen up front, so later quest steps still have room. Sushi is eaten only when Fishy runs out, and 2 fullness is held back while the worktea clue is pending. `autosea_farmFillStomach = true` fills the stomach with sushi first. `autosea_farmPrep = veracity` runs Veracity's daily setup, but only once all organs are full.
-- **Mad Tea Party:** once a day, buys a DRINK ME potion (about 2,000 meat) and takes the hat buff for `autosea_teaPartyHat` (default 22, Dances with Tweedles: +40% Meat from Monsters; 0 to skip). It uses no organ space.
+- **Mad Tea Party:** once a day, buys a DRINK ME potion (about 2,000 meat) and takes the hat buff for `autosea_teaPartyHat` (default 22 with `autosea_farmGoal` = meat, else 0; 22 is Dances with Tweedles: +40% Meat from Monsters). It uses no organ space.
 - **Buffs:** before each adventure, recasts meat and experience buffs from your own skills that have run out. It never uses consumables for this.
 - **Defensive buffs (every sea adventure, quest or farm):** your own buff skills that add damage absorption, damage reduction, HP, Moxie or resistance (Astral Shell, Reptilian Fortitude, the Saucespheres and the like) are kept up all the time, restoring MP to cast them if needed. They cost a few MP a turn, save healing after fights, and the survival check counts them. Songs are left for the farming buffs, and skills that cost anything but MP are skipped.
 - **Mom's food:** as soon as Mom is rescued (during the rest of the quest too, not only when farming), it takes her daily food (`autosea_farmMomFood`, default `stats`, which gives Cereal Killer: +200 Experience for 50 turns).
@@ -187,7 +187,7 @@ Once Grandpa is found, autosea asks any of his stories you haven't heard yet (`a
 | `autosea_fishbreath` | `false` | Keep Fishbreath up in the Briniest Deepests for its extra drops (riskier fights) |
 | `autosea_fishbreathMaxPrice` | 500 | Most to pay for a bazookafish bubble gum |
 | `autosea_farmPrep` | `none` | `veracity` runs Veracity's daily setup first, but only once stomach, liver and spleen are full |
-| `autosea_teaPartyHat` | 22 | Mad Tea Party hat length (22 = +40% Meat from Monsters; 0 to skip) |
+| `autosea_teaPartyHat` | 22 with farmGoal meat, else 0 | Mad Tea Party hat length (22 = +40% Meat from Monsters; 0 to skip) |
 | `autosea_farmMaximize` | `meat, 1.5 mainstat, 0.5 hp, 2 dr` | Maximizer terms added after `sea` |
 | `autosea_farmOutfit` | (none) | A saved outfit to farm in instead of maximizing, e.g. one with breathing, HP regeneration and resistances for the tougher zones. Autosea still adds familiar breathing if the outfit lacks it |
 | `autosea_farmFamiliar` | Grouper Groupie | Familiar to farm with |

@@ -20,12 +20,17 @@ import <autosea/dad.ash>
 
 string as_currentTask;
 
+// "autosea farm pearls": the quest only as far as its stop (the boot, which opens the pearl zones), never on past it
+// for a wanted item (user, 2026-12-16: grimwiz went on to Grandpa, Mom and Yog-Urt, "it should not have done more
+// than pearls")
+boolean as_questToStopOnly = false;
+
 // runs the first task with something to do, up to the quest's stop (as_questStop) and past it only for an item still
 // wanted. Returns false when no task acted.
 boolean as_runOneTask()
 {
 	boolean past = false;
-	boolean wanted = as_questItemWanted();
+	boolean wanted = as_questItemWanted() && !as_questToStopOnly;
 	foreach i, name in as_taskOrder()
 	{
 		if(past && !wanted)
@@ -98,7 +103,7 @@ string as_questEndText(string dadNeeds)
 	{
 		return "The quest is held up: " + as_lastUnsafeZone + " is still too dangerous";
 	}
-	if(as_questItemWanted())
+	if(as_questItemWanted() && !as_questToStopOnly)
 	{
 		return "The quest has nothing it can do for now";
 	}
@@ -210,6 +215,7 @@ void main(string... args)
 	}
 	//"autosea farm pearls": the same, but the farm after the quest stops after today's pearls (as_farmPearlsOnly)
 	boolean pearlsOnly = farmAfterQuest && count(words) > 1 && words[1] == "pearls";
+	as_questToStopOnly = pearlsOnly;
 	if(farmAfterQuest)
 	{
 		as_questStop = "as_fishyPipe";

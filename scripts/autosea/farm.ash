@@ -296,9 +296,11 @@ void as_farmPrep()
 
 // The Mad Tea Party: one buff a day picked by the length of the hat you wear; 22 letters gives
 // Dances with Tweedles (+40% Meat from Monsters). Costs a DRINK ME potion (~2,000 meat), no organ space.
+// Only when told to farm Meat (autosea_farmGoal = meat, or autosea_teaPartyHat set): autosea isn't a Meat farming
+// script otherwise (user, 2026-12-16, after autogrim bought one for a farm that never started)
 void as_farmTeaParty()
 {
-	int length = as_setting("teaPartyHat", as_farmGoal() == "stats" ? "0" : "22").to_int();
+	int length = as_setting("teaPartyHat", as_farmGoal() == "meat" ? "22" : "0").to_int();
 	if(length <= 0 || get_property("_madTeaParty").to_boolean())
 	{
 		return;
