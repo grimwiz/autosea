@@ -818,6 +818,34 @@ location as_dolphinZone;	//set when a dolphin steals an item, to the zone it was
 
 // one adventure in a sea zone. Returns false (and says why) if it could not adventure.
 // filter: name of a combat filter function, or "" to leave combat entirely to your own combat settings.
+// Debuffs come off before a fight, as Fishy is topped up before one (user, 2026-12-16: "preparation steps should remove
+// debuffs as well as acquire fishy"; grimwiz went back to the sea Beaten Up from a pufferfish it lost). Every effect
+// KoLmafia rates bad that can be removed (not "noremove", like Deep-Tainted Mind); uneffect picks the way (Tongue of the
+// Walrus for Beaten Up). Inside try, as in as_recover, so a failure can't spread; one that couldn't be removed isn't
+// tried again this session.
+boolean[effect] as_debuffStuck;
+void as_removeDebuffs()
+{
+	foreach eff, turns in my_effects()
+	{
+		if(eff.quality != "bad" || eff.attributes.contains_text("noremove") || (as_debuffStuck contains eff))
+		{
+			continue;
+		}
+		int meat = my_meat();
+		cli_execute("try; uneffect " + eff);
+		if(have_effect(eff) == 0)
+		{
+			as_info("Removed " + eff + (my_meat() < meat ? " (" + (meat - my_meat()) + " meat)" : "") + ".");
+		}
+		else
+		{
+			as_debuffStuck[eff] = true;
+			as_warn("Couldn't remove " + eff + " (" + turns + " turns left).");
+		}
+	}
+}
+
 boolean as_adv(location loc, string extraMaximize, string filter)
 {
 	if(!as_haveAdventures())
@@ -825,6 +853,7 @@ boolean as_adv(location loc, string extraMaximize, string filter)
 		as_warn("Not enough adventures left (reserve " + as_advReserve() + ").");
 		return false;
 	}
+	as_removeDebuffs();
 	set_location(loc);	//so gear is judged against this zone's pressure penalty
 	if(!as_equipForSea(extraMaximize))
 	{
