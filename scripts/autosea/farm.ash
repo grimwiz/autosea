@@ -460,10 +460,10 @@ boolean as_farmMoreTurns(int turns, int startTurns)
 
 void as_farm(int turns);
 
-// Farms Meat (the meat goal, not pearls only) for something the quest has to buy (as_acquireAnyway's sand dollars),
-// buying it a few at a time as the Meat comes in (as_farmMoreTurns), until qty are held or the adventures run out.
-// True if they're held.
-boolean as_farmMeatFor(item it, int qty)
+// Farms Meat (the meat goal, not pearls only) for turns, for something the quest has to buy (as_acquireAnyway's sand
+// dollars), buying it a few at a time as the Meat comes in (as_farmMoreTurns); stops early once qty are held. True if
+// they're held.
+boolean as_farmMeatFor(item it, int qty, int turns)
 {
 	string oldGoal = as_farmGoalOverride;
 	boolean oldPearls = as_farmPearlsOnly;
@@ -473,7 +473,7 @@ boolean as_farmMeatFor(item it, int qty)
 	as_farmBuyQty = qty;
 	try
 	{
-		as_farm(-1);
+		as_farm(turns);
 	}
 	finally
 	{
