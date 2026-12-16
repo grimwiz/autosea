@@ -161,6 +161,10 @@ float as_sandDollarsIn(item it)
 	return 0;
 }
 
+// Meat farming for a purchase (as_farmMeatFor, farm.ash): farm stops once Meat on hand reaches this
+int as_farmUntilMeat = 0;
+boolean as_farmMeatFor(int meat);
+
 void as_openSandDollarContainers()
 {
 	foreach c in $items[Mer-kin thingpouch, mermaid's purse, slimy chest, rockfish stomach, damp old wallet]
@@ -515,6 +519,24 @@ boolean as_acquireAnyway(int qty, item it)
 			as_info("The mall can't supply " + (qty - item_amount(it)) + " sand dollars, so farming them in " + src.loc
 				+ " (about " + to_string(1 / max(0.001, src.turns), "%.2f") + " a turn).");
 			return as_collect(qty, it, src, 999999);
+		}
+		//no zone drops them at the item drop worn: farm the Meat to buy them, then buy them (user, 2026-12-16, on
+		//autogrim stopping with 26 Meat and 25 adventures: "bullet 2 is good"). 10% over today's price, as the cheapest
+		//stores sell out.
+		int short = qty - item_amount(it);
+		int price = mall_price(it);
+		if(short > 0 && price > 0 && price <= as_maxPrice() && as_buyingAllowed() && as_farmUntilMeat == 0)
+		{
+			int target = ceil(short * price * 1.1);
+			if(my_meat() < target)
+			{
+				as_info("Farming Meat for " + short + " sand dollars (" + target + " Meat, " + my_meat() + " on hand).");
+				as_farmMeatFor(target);
+			}
+			if(my_meat() >= target)
+			{
+				buy(short, it, as_maxPrice());
+			}
 		}
 		return item_amount(it) >= qty;
 	}

@@ -432,6 +432,10 @@ boolean as_farmMoreTurns(int turns, int startTurns)
 	{
 		return false;
 	}
+	if(as_farmUntilMeat > 0 && my_meat() >= as_farmUntilMeat)
+	{
+		return false;
+	}
 	if(turns >= 0)
 	{
 		return my_turncount() - startTurns < turns;
@@ -442,6 +446,30 @@ boolean as_farmMoreTurns(int turns, int startTurns)
 		as_dietTopUp();
 	}
 	return as_haveAdventures();
+}
+
+void as_farm(int turns);
+
+// Farms Meat (the meat goal, not pearls only) until Meat on hand reaches meat or the adventures run out, for something
+// the quest has to buy (as_acquireAnyway's sand dollars). True if it got there.
+boolean as_farmMeatFor(int meat)
+{
+	string oldGoal = as_farmGoalOverride;
+	boolean oldPearls = as_farmPearlsOnly;
+	as_farmGoalOverride = "meat";
+	as_farmPearlsOnly = false;
+	as_farmUntilMeat = meat;
+	try
+	{
+		as_farm(-1);
+	}
+	finally
+	{
+		as_farmGoalOverride = oldGoal;
+		as_farmPearlsOnly = oldPearls;
+		as_farmUntilMeat = 0;
+	}
+	return my_meat() >= meat;
 }
 
 void as_farm(int turns)
