@@ -384,10 +384,10 @@ void as_farmBuffs()
 // zones that turned out unsafe once actually geared and buffed this session
 boolean[location] as_farmExcluded;
 
-// turnsLeft: turns remaining in this farm session; a pearl zone is only started if its pearl fits
+// The first safe zone on the ladder. A pearl zone is never skipped for turns: there is no count of turns left to judge
+// it by (user, 2026-12-16: "remove the turn count skip").
 location as_pickFarmZone(int turnsLeft)
 {
-	int budget = min(turnsLeft, my_adventures() - as_advReserve());
 	foreach i, z in as_farmLadder()
 	{
 		if(my_level() < z.minLevel || !can_adventure(z.loc) || (as_farmExcluded contains z.loc))
@@ -397,22 +397,6 @@ location as_pickFarmZone(int turnsLeft)
 		as_farmEquipFor(z.loc);
 		if(!as_zoneIsSafe(z.loc))
 		{
-			continue;
-		}
-		//don't start a pearl that can't be finished today: the progress would be wasted at rollover
-		if(as_pearlAvailable(z.loc) && as_pearlFightsLeft(z.loc) > budget)
-		{
-			//only worth saying when it's the day's adventures that are short, not a short wait being filled
-			string msg = "Not enough turns for the " + z.loc + " pearl (" + as_pearlFightsLeft(z.loc)
-				+ " fights at " + as_resistance(as_pearlElement(z.loc)) + " " + as_pearlElement(z.loc) + " resistance).";
-			if(turnsLeft < my_adventures() - as_advReserve())
-			{
-				as_debug(msg);
-			}
-			else
-			{
-				as_info(msg);
-			}
 			continue;
 		}
 		return z.loc;
