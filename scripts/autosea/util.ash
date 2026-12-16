@@ -410,14 +410,17 @@ boolean as_equipForSea(string extra)
 boolean as_recover()
 {
 	//sea monsters can take most of your HP in one fight, so start every fight close to full
+	//restores run inside "try": a failed one (KoLmafia's "Autorecovery failed", e.g. short of MP for Tongue of the Walrus)
+	//otherwise leaves an error that makes the rest of this function and its callers return false, so autogrim stopped
+	//at 1007/1007 HP saying it couldn't recover (2026-12-16)
 	float threshold = as_setting("hpThreshold", "0.9").to_float();
 	if(my_hp() < my_maxhp() * threshold)
 	{
-		restore_hp(my_maxhp());
+		cli_execute("try; ash restore_hp(" + my_maxhp() + ")");
 	}
 	if(my_mp() < 30 && my_maxmp() > 60)
 	{
-		restore_mp(min(my_maxmp(), 100));
+		cli_execute("try; ash restore_mp(" + min(my_maxmp(), 100) + ")");
 	}
 	return my_hp() > my_maxhp() * 0.5;
 }
