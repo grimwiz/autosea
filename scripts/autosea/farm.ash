@@ -18,6 +18,7 @@ string as_farmGoalOverride = "";
 stat as_farmStat = $stat[none];
 stat as_farmUntilStat = $stat[none];	//stop farming once this base stat reaches as_farmUntilBase
 int as_farmUntilBase = 0;
+int as_farmUntilMeat = 0;	//stop farming once Meat reaches this (the quest's Meat farm, as_farmMeat)
 
 // "meat", "stats" or "both" (default)
 string as_farmGoal()
@@ -53,7 +54,7 @@ as_farmZone[int] as_farmLadder()
 	//so a started pearl is always finished before another is begun. Up to autosea_pearlsPerDay (default 5, all five
 	//zones) a day, then meat (user, 2026-12-01: "goes straight to farming pearls, once 3 acquired then meat farm";
 	//2026-12-12: "now we have mall selling, get 5 pearls/day").
-	if(as_setting("farmPearls", "true").to_boolean() && as_pearlsFoundToday() < as_setting("pearlsPerDay", "5").to_int())
+	if(as_farmUntilMeat == 0 && as_setting("farmPearls", "true").to_boolean() && as_pearlsFoundToday() < as_setting("pearlsPerDay", "5").to_int())
 	{
 		location[int] pearls;
 		foreach loc in AS_PEARL_ZONES
@@ -432,6 +433,10 @@ boolean as_farmMoreTurns(int turns, int startTurns)
 	{
 		return false;
 	}
+	if(as_farmUntilMeat > 0 && my_meat() >= as_farmUntilMeat)
+	{
+		return false;
+	}
 	if(turns >= 0)
 	{
 		return my_turncount() - startTurns < turns;
@@ -442,6 +447,28 @@ boolean as_farmMoreTurns(int turns, int startTurns)
 		as_dietTopUp();
 	}
 	return as_haveAdventures();
+}
+
+void as_farm(int turns);
+
+// The quest's Meat farm (as_questLoop): the meat goal, no pearls, until Meat reaches target or adventures run out.
+void as_farmMeat(int target)
+{
+	string oldGoal = as_farmGoalOverride;
+	boolean oldPearls = as_farmPearlsOnly;
+	as_farmGoalOverride = "meat";
+	as_farmPearlsOnly = false;
+	as_farmUntilMeat = target;
+	try
+	{
+		as_farm(-1);
+	}
+	finally
+	{
+		as_farmGoalOverride = oldGoal;
+		as_farmPearlsOnly = oldPearls;
+		as_farmUntilMeat = 0;
+	}
 }
 
 void as_farm(int turns)

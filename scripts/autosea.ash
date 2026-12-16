@@ -64,7 +64,7 @@ void as_run()
 		//the stats count (Dad needs 150 base of each), and run 106 went through the Outpost and Library without it
 		as_farmDailies();
 
-		if(!as_runOneTask())
+		if(!as_runOneTask() || as_meatShort)
 		{
 			break;
 		}
@@ -123,18 +123,38 @@ void as_questLoop()
 	{
 		as_lastUnsafeZone = $location[none];
 		as_waitTurns = 0;
-		as_questBuying = true;
+		as_meatShort = false;
+		as_inQuest = true;
 		try
 		{
 			as_run();
 		}
 		finally
 		{
-			as_questBuying = false;
+			as_inQuest = false;
 		}
 		if(as_stopReason != "")
 		{
 			return;
+		}
+		if(as_meatShort)
+		{
+			//under the Meat reserve: farm Meat up to twice it, then back to the quest (as_inQuest, util.ash)
+			if(my_adventures() <= as_advReserve() + 2)
+			{
+				as_info("Meat is short and adventures are low; stopping for today.");
+				return;
+			}
+			int target = 2 * as_questMeatReserve();
+			as_info("Farming Meat from " + my_meat() + " up to " + target + ", then back to the quest.");
+			int farmed = my_turncount();
+			as_farmMeat(target);
+			if(my_turncount() == farmed)
+			{
+				as_warn("Meat farming couldn't play a turn; stopping.");
+				return;
+			}
+			continue;
 		}
 		location blocked = as_lastUnsafeZone;
 		if(as_waitTurns > 0 && my_adventures() > as_advReserve() + 2 && as_setting("farmWhileWaiting", "true").to_boolean())

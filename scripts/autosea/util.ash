@@ -439,6 +439,19 @@ boolean[location] as_reportedZones;
 // the last zone the survival check refused, so the quest loop can farm to get stronger
 location as_lastUnsafeZone = $location[none];
 
+// The quest's Meat floor, autosea_questMeatReserve (2,000). Quest purchases never go below it (as_acquire), and the
+// quest stops for Meat farming as soon as Meat is under it, checked before every quest adventure, then farms Meat up to
+// twice the reserve and carries on (user, 2026-12-16: "checking every 10 turns is too blunt, it ran out of meat instead
+// of changing to meat farming"; on 2026-12-16 autogrim healed its way from 2,076 Meat to 3 on quest fights). Quests may
+// lose Meat; the 2,000 kept pays for the Fishy and healing the farm needs to start.
+boolean as_inQuest = false;		// on while the quest runs (as_questLoop)
+boolean as_meatShort = false;	// a quest adventure was refused for Meat: the quest loop farms Meat
+
+int as_questMeatReserve()
+{
+	return as_setting("questMeatReserve", "2000").to_int();
+}
+
 // turns the quest must wait (e.g. Deep-Tainted Mind before a dreadscroll re-read); the quest loop farms them
 int as_waitTurns = 0;
 
@@ -855,6 +868,15 @@ void as_removeDebuffs()
 
 boolean as_adv(location loc, string extraMaximize, string filter)
 {
+	if(as_inQuest && my_meat() < as_questMeatReserve())
+	{
+		if(!as_meatShort)
+		{
+			as_info("Meat is down to " + my_meat() + ", under the " + as_questMeatReserve() + " kept (autosea_questMeatReserve); farming Meat before the quest goes on.");
+		}
+		as_meatShort = true;
+		return false;
+	}
 	if(!as_haveAdventures())
 	{
 		as_warn("Not enough adventures left (reserve " + as_advReserve() + ").");

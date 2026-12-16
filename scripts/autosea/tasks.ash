@@ -54,18 +54,12 @@ boolean as_wantHelmet()
 
 // ---------------------------------------------------------------- buying
 
-// Quest purchases never take Meat below autosea_questMeatReserve (2,000): that's kept for food, drink, spleen and
-// Fishy, the turns that keep the quest going (user, 2026-12-16: "the problem is of overspending on quest items and
-// falling down a hole unable to keep playing ... stopping quest purchases using the last 2k meat"). On 2026-12-16
-// autogrim spent down to 26 Meat on the quest and couldn't buy Fishy or food. as_questBuying is on while the quest runs
-// (as_questLoop); the diet and Fishy buy with as_buyingForTurns on, so they may use the reserve.
-boolean as_questBuying = false;
+// Quest purchases never take Meat below autosea_questMeatReserve (as_questMeatReserve, util.ash): that's kept for
+// food, drink, spleen and Fishy, the turns that keep the quest going (user, 2026-12-16: "the problem is of overspending
+// on quest items and falling down a hole unable to keep playing ... stopping quest purchases using the last 2k meat").
+// On 2026-12-16 autogrim spent down to 26 Meat on the quest and couldn't buy Fishy or food. The diet and Fishy buy with
+// as_buyingForTurns on, so they may use the reserve.
 boolean as_buyingForTurns = false;
-
-int as_questMeatReserve()
-{
-	return as_setting("questMeatReserve", "2000").to_int();
-}
 
 boolean as_buyingAllowed()
 {
@@ -601,7 +595,7 @@ boolean as_acquire(int qty, item it)
 		as_warn("Need " + it + " but it costs about " + price + ", over autosea_maxPrice (" + as_maxPrice() + ").");
 		return as_acquireAnyway(qty, it);
 	}
-	if(as_questBuying && !as_buyingForTurns && my_meat() - missing * price < as_questMeatReserve())
+	if(as_inQuest && !as_buyingForTurns && my_meat() - missing * price < as_questMeatReserve())
 	{
 		as_warn("Need " + missing + " " + it + " (about " + (missing * price) + " Meat) for the quest, but that would leave less than "
 			+ as_questMeatReserve() + " Meat for food and Fishy (autosea_questMeatReserve); not buying.");
@@ -634,6 +628,11 @@ boolean as_needWaits(item it, string why)
 	if(as_lastUnsafeZone != $location[none])
 	{
 		as_info(as_lastUnsafeZone + " is too dangerous for now to get " + it + " for " + why + "; getting stronger first.");
+		return true;
+	}
+	if(as_meatShort)
+	{
+		as_info("Meat is short, so farming Meat before getting " + it + " for " + why + ".");
 		return true;
 	}
 	return false;
