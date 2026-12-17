@@ -990,16 +990,16 @@ void as_applyBoosts(string expr)
 		{
 			continue;	//not available
 		}
-		if(!as_boostCommandOk(entry.command))
+		if(!autokol_boostCommandOk(entry.command))
 		{
 			continue;
 		}
-		boolean ownSkill = entry.skill != $skill[none] && have_skill(entry.skill) && as_skillFitsLimits(entry.skill);
+		boolean ownSkill = entry.skill != $skill[none] && have_skill(entry.skill) && autokol_skillFitsLimits(entry.skill);
 		boolean ownItem = entry.item != $item[none] && item_amount(entry.item) > 0;
 		if(ownSkill || (ownItem && entry.skill == $skill[none]))
 		{
 			as_debug("boost: " + entry.command);
-			as_runBoost(entry.command, entry.skill);
+			autokol_runBoost(entry.command, entry.skill);
 		}
 	}
 }
@@ -1148,7 +1148,7 @@ boolean as_dropBuffs(location loc, float least)
 		{
 			return;
 		}
-		if(!as_skillFitsLimits(sk) || !as_boostCommandOk(command))
+		if(!autokol_skillFitsLimits(sk) || !autokol_boostCommandOk(command))
 		{
 			return;
 		}
@@ -1217,7 +1217,7 @@ boolean as_dropBuffs(location loc, float least)
 		if(chosen contains i)
 		{
 			as_debug("drop buff: " + b.command);
-			as_runBoost(b.command, b.sk);
+			autokol_runBoost(b.command, b.sk);
 		}
 	}
 	return true;

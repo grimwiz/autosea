@@ -346,28 +346,7 @@ void as_farmFishbreath(location zone)
 void as_farmBuffs()
 {
 	string expr = as_farmGoal() == "stats" ? as_expTerm(1) : as_farmGoal() == "both" ? "meat drop, 0.5 exp" : "meat drop";
-	foreach i, entry in maximize(expr, 0, 0, true, false)
-	{
-		skill sk = entry.skill;
-		if(entry.score <= 0 || sk == $skill[none] || !have_skill(sk) || entry.command == "")
-		{
-			continue;
-		}
-		if(entry.display.index_of("<font color=gray>") != -1 || my_mp() < mp_cost(sk) + 50)
-		{
-			continue;
-		}
-		if(entry.effect != $effect[none] && have_effect(entry.effect) > 0)
-		{
-			continue;
-		}
-		if(!as_skillFitsLimits(sk) || !as_boostCommandOk(entry.command))
-		{
-			continue;
-		}
-		as_debug("buff: " + entry.command);
-		as_runBoost(entry.command, sk);
-	}
+	autokol_castBuffs("autosea", expr, 50, false, false, "", 0);
 }
 
 // In each farm zone, track the monster worth clearly the most (in the Coral Corral, the sea cowboy for sea

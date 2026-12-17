@@ -195,65 +195,6 @@ boolean as_haveAdventures()
 	return !as_turnLimitReached() && my_adventures() >= as_advReserve() + cost;
 }
 
-// ---------------------------------------------------------------- buff limits
-// The maximizer suggests every useful buff independently, ignoring limits: Accordion Thief songs (3, or 4 with
-// some gear), one expression at a time, and pasta thralls (binding one replaces the current one).
-boolean as_expressionActive()
-{
-	foreach eff in my_effects()
-	{
-		if(eff.to_skill().expression)
-		{
-			return true;
-		}
-	}
-	return false;
-}
-
-// a maximizer boost that's safe to run unattended: within limits and without swapping gear
-boolean as_boostCommandOk(string command)
-{
-	//skills granted by an item make the maximizer equip that item first; that gear swap would be undone at once
-	return command.index_of("equip") < 0 && command.index_of("unequip") < 0;
-}
-
-// skills that failed this run (e.g. item-granted ones already used today): don't keep retrying them
-boolean[skill] as_failedSkills;
-
-// run a boost command; remember the skill if it fails
-void as_runBoost(string command, skill sk)
-{
-	if(!cli_execute(command) && sk != $skill[none])
-	{
-		as_failedSkills[sk] = true;
-	}
-}
-
-boolean as_skillFitsLimits(skill sk)
-{
-	if(as_failedSkills contains sk)
-	{
-		return false;
-	}
-	if(!sk.buff || adv_cost(sk) > 0)
-	{
-		return false;	//only real buffs, and never one that costs adventures (e.g. Hibernate)
-	}
-	if(sk.dailylimit > 0 && sk.timescast >= sk.dailylimit)
-	{
-		return false;	//already used up today
-	}
-	if(sk.song && autokol_songs() >= autokol_songLimit())
-	{
-		return false;
-	}
-	if(sk.expression && as_expressionActive())
-	{
-		return false;
-	}
-	return sk.to_string().index_of("Bind ") != 0;
-}
-
 // ---------------------------------------------------------------- defensive buffs
 // Your own buff skills that cut the damage you take or add HP or Moxie (Astral Shell, Reptilian Fortitude, the
 // Saucespheres...), kept up all the time: a few MP a turn is cheap to restore, saves healing after fights, and
@@ -275,7 +216,7 @@ void as_maintainDefensiveBuffs()
 {
 	foreach sk in $skills[]
 	{
-		if(!have_skill(sk) || sk.combat || sk.song || (as_failedSkills contains sk))
+		if(!have_skill(sk) || sk.combat || sk.song || (autokol_failedSkills contains sk))
 		{
 			continue;
 		}
@@ -285,7 +226,7 @@ void as_maintainDefensiveBuffs()
 			continue;
 		}
 		if(adv_cost(sk) > 0 || hp_cost(sk) > 0 || soulsauce_cost(sk) > 0 || (sk.dailylimit > 0 && sk.timescast >= sk.dailylimit)
-			|| (sk.expression && as_expressionActive()))
+			|| (sk.expression && autokol_expressionActive()))
 		{
 			continue;
 		}
@@ -296,7 +237,7 @@ void as_maintainDefensiveBuffs()
 		if(my_mp() >= mp_cost(sk))
 		{
 			as_debug("defensive buff: " + sk);
-			as_runBoost("cast 1 " + sk, sk);
+			autokol_runBoost("cast 1 " + sk, sk);
 		}
 	}
 }
