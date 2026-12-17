@@ -1702,11 +1702,24 @@ boolean as_chaseDolphin(location loc)
 		return false;
 	}
 	int value = as_dropValue(stolen);
+	//Sand dollars and their containers are counted in sand dollars: they always have a use (whistles, maps), and a
+	//whistle from Big Brother costs one, so chase when more than one is expected back (user, 2026-12-17: "sand dollars
+	//are always valuable for buying whistles, so whistling for a pouch loses one - but still usually a profit in
+	//dollars"; on 2026-12-16 two Mer-kin thingpouches were left with the dolphins, valued at their 500 mall price)
+	float dollars = as_sandDollarsIn(stolen);
+	if(dollars > 0 && !as_wanted(stolen))
+	{
+		if(dollars <= 1)
+		{
+			as_debug("A dolphin has your " + stolen + " (about " + dollars + " sand dollars): no more than the whistle costs.");
+			return false;
+		}
+	}
 	//the whistle fight takes a turn, worth what the best farming turn earns (or this zone, if more, or more while
 	//collecting something wanted): a quest zone's own low value let run 101's Octopus's Garden (about 180 a turn)
 	//whistle back seven 850-1,000 Meat items in one evening, a turn each
 	int cost = as_whistleCost() + max(as_zoneWorth(loc), as_bestTurnValue());
-	if(value <= cost)
+	if(dollars <= 0 && value <= cost)
 	{
 		as_debug("A dolphin has your " + stolen + " (" + value + " meat): not worth a whistle and a turn (" + cost + ").");
 		return false;
@@ -1721,7 +1734,7 @@ boolean as_chaseDolphin(location loc)
 		return false;
 	}
 	as_recover();
-	as_info("A dolphin stole your " + stolen + " (about " + value + " meat). Whistling it back.");
+	as_info("A dolphin stole your " + stolen + (dollars > 0 && !as_wanted(stolen) ? " (about " + dollars + " sand dollars)" : " (about " + value + " meat)") + ". Whistling it back.");
 	int before = item_amount(stolen);
 	int meatBefore = my_meat();
 	use(1, $item[dolphin whistle]);
