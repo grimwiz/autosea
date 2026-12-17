@@ -376,19 +376,8 @@ boolean as_equipForSea(string extra)
 
 boolean as_recover()
 {
-	//sea monsters can take most of your HP in one fight, so start every fight close to full
-	//restores run inside "try": a failed one (KoLmafia's "Autorecovery failed", e.g. short of MP for Tongue of the Walrus)
-	//otherwise leaves an error that makes the rest of this function and its callers return false, so autogrim stopped
-	//at 1007/1007 HP saying it couldn't recover (2026-12-16)
-	float threshold = as_setting("hpThreshold", "0.9").to_float();
-	if(my_hp() < my_maxhp() * threshold)
-	{
-		cli_execute("try; ash restore_hp(" + my_maxhp() + ")");
-	}
-	if(my_mp() < 30 && my_maxmp() > 60)
-	{
-		cli_execute("try; ash restore_mp(" + min(my_maxmp(), 100) + ")");
-	}
+	//sea monsters can take most of your HP in one fight, so start every fight close to full (autokol_recover)
+	autokol_recover(as_setting("hpThreshold", "0.9").to_float(), my_maxmp() > 60 ? 30 : 0, 100, false);
 	return my_hp() > my_maxhp() * 0.5;
 }
 
@@ -424,21 +413,8 @@ int as_waitTurns = 0;
 monster as_worstMonster;
 int as_worstDamage(location loc)
 {
-	int worst = 0;
-	as_worstMonster = $monster[none];
-	foreach mon, rate in appearance_rates(loc)
-	{
-		if(rate <= 0 || mon == $monster[none])
-		{
-			continue;
-		}
-		int dmg = expected_damage(mon);
-		if(dmg > worst)
-		{
-			worst = dmg;
-			as_worstMonster = mon;
-		}
-	}
+	int worst = autokol_worstHit(loc, true, false);
+	as_worstMonster = autokol_worstMonster;
 	return worst;
 }
 
@@ -449,7 +425,7 @@ boolean as_zoneSafeQuiet(location loc)
 	{
 		return true;
 	}
-	return as_worstDamage(loc) * as_setting("dangerRounds", "4").to_int() < my_maxhp() * 0.9;
+	return !autokol_hitsTooHard(as_worstDamage(loc), as_setting("dangerRounds", "4").to_int(), 0.9);
 }
 
 boolean as_zoneIsSafe(location loc)
