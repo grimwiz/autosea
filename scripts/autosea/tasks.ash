@@ -690,7 +690,21 @@ void as_cloverSandDollars(int need)
 			as_info("Using a Hermit's clover in the Mer-Kin Outpost for its drawer of sand dollars.");
 			use(1, clover);
 		}
-		if(have_effect($effect[Lucky!]) == 0 || !as_seaAdv($location[The Mer-Kin Outpost], "", "") || item_amount($item[sand dollar]) <= before)
+		if(have_effect($effect[Lucky!]) == 0)
+		{
+			return;
+		}
+		boolean went = false;
+		as_noFightTurn = true;
+		try
+		{
+			went = as_seaAdv($location[The Mer-Kin Outpost], "", "");
+		}
+		finally
+		{
+			as_noFightTurn = false;
+		}
+		if(!went || item_amount($item[sand dollar]) <= before)
 		{
 			return;
 		}

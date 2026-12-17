@@ -447,6 +447,10 @@ location as_lastUnsafeZone = $location[none];
 boolean as_inQuest = false;		// on while the quest runs (as_questLoop)
 boolean as_meatShort = false;	// a quest adventure was refused for Meat: the quest loop farms Meat
 boolean as_cantHeal = false;	// as_adv found HP too low and couldn't restore it (no MP, no Meat)
+// the caller knows the next adventure isn't a fight, so the danger check is skipped: Lucky! in the Mer-Kin Outpost is
+// the "A Drawer of Chests" non-combat (user, 2026-12-17: "the danger check should not trigger on a clover turn"; on
+// 2026-12-16 autogrim's two Hermit clovers were refused there and Lucky! went on Briniest Deepests fights)
+boolean as_noFightTurn = false;
 
 int as_questMeatReserve()
 {
@@ -900,7 +904,7 @@ boolean as_adv(location loc, string extraMaximize, string filter)
 	{
 		as_equipForSea(extraMaximize + (extraMaximize == "" ? "" : ", ") + autokol_hoverboardTerm());
 	}
-	if(!as_zoneIsSafe(loc))
+	if(!as_noFightTurn && !as_zoneIsSafe(loc))
 	{
 		return false;
 	}
