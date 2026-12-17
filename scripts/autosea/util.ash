@@ -5,32 +5,15 @@ import <autokol/autokol_common.ash>
 
 // ---------------------------------------------------------------- logging
 
-void as_info(string msg)
-{
-	print("[autosea] " + msg, "blue");
-}
-
-void as_warn(string msg)
-{
-	print("[autosea] " + msg, "red");
-}
-
-void as_debug(string msg)
-{
-	if(get_property("autosea_debug").to_boolean())
-	{
-		print("[autosea debug] " + msg, "gray");
-	}
-}
+// messages and settings: autokol_common.ash's, with autosea's name
+void as_info(string msg) { autokol_info("autosea", msg); }
+void as_warn(string msg) { autokol_warn("autosea", msg); }
+void as_debug(string msg) { autokol_debug("autosea", msg); }
 
 // ---------------------------------------------------------------- settings
 // All settings are ordinary KoLmafia properties, changed with "set autosea_<name> = <value>".
 
-string as_setting(string name, string fallback)
-{
-	string value = get_property("autosea_" + name);
-	return value == "" ? fallback : value;
-}
+string as_setting(string name, string fallback) { return autokol_setting("autosea", name, fallback); }
 
 // "autosea N": the turn to stop at (0: no limit). The day's logic runs as usual, a step at a time, and stops there
 // without the end-of-day top-up or bedtime, so the rest of the day's adventures stay (user, 2026-11-20).
@@ -61,17 +44,6 @@ item as_mainWeapon = $item[none];
 // ---------------------------------------------------------------- preference save/restore
 // Like autoscend, take over a few global settings for the run and put them back afterwards.
 
-string[string] as_savedPrefs;
-
-void as_overrideProperty(string prop, string value)
-{
-	if(!(as_savedPrefs contains prop))
-	{
-		as_savedPrefs[prop] = get_property(prop);
-	}
-	set_property(prop, value);
-}
-
 // items moved to the closet for the run (e.g. so a drop that needs them absent can happen); always put back
 int[item] as_parked;
 
@@ -87,11 +59,7 @@ void as_parkInCloset(item it)
 
 void as_restoreProperties()
 {
-	foreach prop, value in as_savedPrefs
-	{
-		set_property(prop, value);
-	}
-	clear(as_savedPrefs);
+	autokol_restoreOverrides();
 	foreach it, n in as_parked
 	{
 		take_closet(min(n, closet_amount(it)), it);
@@ -104,10 +72,10 @@ void as_takeOverSettings()
 	//a third-party recovery script can loop forever before an adventure; use KoLmafia's built-in recovery.
 	if(!get_property("autosea_keepRecoveryScript").to_boolean())
 	{
-		as_overrideProperty("recoveryScript", "");
+		autokol_override("recoveryScript", "");
 	}
 	//never stop mid-run for a counter or an unexpected choice
-	as_overrideProperty("dontStopForCounters", "true");
+	autokol_override("dontStopForCounters", "true");
 	//KoLmafia's recovery may otherwise sleep on the clan sofa or rest at the campground, which cost adventures
 	//(one MP top-up cost 7 turns). Free rests are kept.
 	foreach prop in $strings[hpAutoRecoveryItems, mpAutoRecoveryItems]
@@ -123,21 +91,21 @@ void as_takeOverSettings()
 		}
 		if(kept != get_property(prop))
 		{
-			as_overrideProperty(prop, kept);
+			autokol_override(prop, kept);
 		}
 	}
 	//sea noncombats are decided by autosea's choice script, which can check MP and daily limits.
 	//It replaces your own choice script during the run (set autosea_useChoiceScript = false to keep yours).
 	if(get_property("choiceAdventureScript") == "" || as_setting("useChoiceScript", "true").to_boolean())
 	{
-		as_overrideProperty("choiceAdventureScript", "scripts/autosea/choice.ash");
+		autokol_override("choiceAdventureScript", "scripts/autosea/choice.ash");
 	}
 	//fallbacks if the choice script doesn't run: never stop for manual control on these
 	foreach choice in $ints[304, 305, 309, 311]
 	{
 		if(get_property("choiceAdventure" + choice).to_int() == 0)
 		{
-			as_overrideProperty("choiceAdventure" + choice, "2");
+			autokol_override("choiceAdventure" + choice, "2");
 		}
 	}
 }

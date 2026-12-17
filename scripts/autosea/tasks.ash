@@ -2242,7 +2242,7 @@ boolean as_skatePark()
 		return false;	//already decided
 	}
 	//Picking Sides: side with the ice skates (and take a skate blade). Without this KoLmafia stops at the choice.
-	as_overrideProperty("choiceAdventure403", "1");
+	autokol_override("choiceAdventure403", "1");
 	if(available_amount($item[skate blade]) == 0)
 	{
 		as_acquire(1, $item[skate blade]);
