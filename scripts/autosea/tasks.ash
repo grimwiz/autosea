@@ -950,91 +950,19 @@ int as_drinkFishy(item it)
 }
 
 // ---------------------------------------------------------------- The Ode to Booze from a buffbot
-// Without the skill, ask a buffbot, as VeracityMeatFarm does: Buffy (free), then Testudinata (1 Meat), then Noblesse
-// Oblige (15 Meat), up to 2 minutes each. Only out of Ronin and Hardcore (can_interact): until then KoL refuses buffs
-// from other players. If none answers, drinks go on without Ode for the rest of the day.
-record as_buffbot
-{
-	string name;
-	string command;
-};
-
-as_buffbot[int] AS_ODE_BOTS = {
-	1 : new as_buffbot("Buffy", "send to buffy || The Ode to Booze"),
-	2 : new as_buffbot("Testudinata", "csend 1 meat to Testudinata"),
-	3 : new as_buffbot("Noblesse Oblige", "csend 15 meat to Noblesse Oblige")
-};
-
+// autokol_common.ash's buffbots (autosea_buffbotOde = false turns them off)
 boolean as_buffbotOdePossible()
 {
-	return !have_skill($skill[The Ode to Booze]) && can_interact() && as_setting("buffbotOde", "true").to_boolean()
-		&& !get_property("_autosea_buffbotOdeFailed").to_boolean();
+	return as_setting("buffbotOde", "true").to_boolean() && autokol_buffbotOdePossible();
 }
 
-// song slots full: shrug the song (other than Ode) with the fewest turns left, so Ode can land
-void as_songRoomForOde()
-{
-	if(have_effect($effect[Ode to Booze]) > 0 || autokol_songs() < autokol_songLimit())
-	{
-		return;
-	}
-	effect shortest = $effect[none];
-	foreach eff in my_effects()
-	{
-		if(eff.song && eff != $effect[Ode to Booze] && (shortest == $effect[none] || have_effect(eff) < have_effect(shortest)))
-		{
-			shortest = eff;
-		}
-	}
-	if(shortest != $effect[none])
-	{
-		as_info("Shrugging " + shortest + " to make room for The Ode to Booze.");
-		cli_execute("shrug " + shortest);
-	}
-}
-
-// ask the buffbots in turn until Ode covers turns; true if Ode is running afterwards
 boolean as_buffbotOde(int turns)
 {
-	if(!as_buffbotOdePossible() || have_effect($effect[Ode to Booze]) >= turns)
+	if(!as_setting("buffbotOde", "true").to_boolean())
 	{
 		return have_effect($effect[Ode to Booze]) > 0;
 	}
-	as_songRoomForOde();
-	foreach i, bot in AS_ODE_BOTS
-	{
-		if(have_effect($effect[Ode to Booze]) >= turns)
-		{
-			break;
-		}
-		if(!is_online(bot.name))
-		{
-			as_info(bot.name + " is not online.");
-			continue;
-		}
-		int before = have_effect($effect[Ode to Booze]);
-		as_info("Asking " + bot.name + " for The Ode to Booze.");
-		cli_execute(bot.command);
-		for w from 1 to 12
-		{
-			waitq(10);
-			refresh_status();
-			if(have_effect($effect[Ode to Booze]) > before)
-			{
-				break;
-			}
-		}
-		if(have_effect($effect[Ode to Booze]) <= before)
-		{
-			as_info("No answer from " + bot.name + " in 2 minutes.");
-		}
-	}
-	if(have_effect($effect[Ode to Booze]) == 0)
-	{
-		as_warn("No buffbot gave The Ode to Booze; drinking without it for the rest of today.");
-		set_property("_autosea_buffbotOdeFailed", "true");
-	}
-	return have_effect($effect[Ode to Booze]) > 0;
+	return autokol_buffbotOde("autosea", turns, true);
 }
 
 // a drink's adventures, with The Ode to Booze's 1 per drunkenness when you know it or a buffbot can cast it
