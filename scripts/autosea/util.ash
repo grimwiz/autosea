@@ -183,6 +183,12 @@ boolean as_familiarCanBreatheUnderwater()
 
 boolean as_haveAdventures()
 {
+	//overdrunk, every adventure is "Gutterbound" and the turn is lost: on 2026-12-17 autogrim at 22/19 bought 900 Meat
+	//of MP to heal and then lost turn 2593 that way (user: "yes" to stopping it)
+	if(my_inebriety() > inebriety_limit())
+	{
+		return false;
+	}
 	//without Fishy an underwater adventure costs 2
 	int cost = as_isFishy() ? 1 : 2;
 	return !as_turnLimitReached() && my_adventures() >= as_advReserve() + cost;
