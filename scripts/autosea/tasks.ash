@@ -77,20 +77,7 @@ int as_maxPrice()
 // about 3,900 in the mall, and your store held 67).
 boolean as_fetch(int qty, item it)
 {
-	if(item_amount(it) < qty && closet_amount(it) > 0)
-	{
-		take_closet(min(qty - item_amount(it), closet_amount(it)), it);
-	}
-	if(item_amount(it) < qty && storage_amount(it) > 0 && can_interact())
-	{
-		take_storage(min(qty - item_amount(it), storage_amount(it)), it);
-	}
-	if(item_amount(it) < qty && can_interact() && as_setting("useShop", "true").to_boolean() && shop_amount(it) > 0)
-	{
-		as_info("Taking " + min(qty - item_amount(it), shop_amount(it)) + " " + it + " back from your store.");
-		take_shop(min(qty - item_amount(it), shop_amount(it)), it);
-	}
-	return item_amount(it) >= qty;
+	return autokol_fetch("autosea", qty, it, as_setting("useShop", "true").to_boolean());
 }
 
 // ---------------------------------------------------------------- tracking a monster
@@ -287,12 +274,12 @@ boolean as_dietTopUp();
 boolean as_collect(int qty, item it, as_source src, int limit)
 {
 	//while collecting, a turn is worth the item's share: spend on adventures accordingly
-	int oldFloor = as_turnValueFloor;
-	as_turnValueFloor = max(oldFloor, round(as_dropValue(it) / max(1.0, src.turns)));
+	int oldFloor = autokol_turnValueFloor;
+	autokol_turnValueFloor = max(oldFloor, round(as_dropValue(it) / max(1.0, src.turns)));
 	remove_property("_autosea_spleenWhySaid");
 	as_dietSpleen();	//adventures first: spleen straight away, food and drink if low
 	as_dietTopUp();
-	as_turnValueFloor = oldFloor;
+	autokol_turnValueFloor = oldFloor;
 	if(my_adventures() <= as_advReserve())
 	{
 		as_warn("No adventures to collect " + it + " with (" + my_adventures() + " left, reserve " + as_advReserve() + ").");
@@ -301,7 +288,7 @@ boolean as_collect(int qty, item it, as_source src, int limit)
 	as_info("Collecting " + (qty - item_amount(it)) + " " + it + " in " + src.loc + " (about " + ceil(src.turns) + " turns each"
 		+ (as_wanted(it) ? ")." : ", " + src.cost + " meat each in lost farming, against " + mall_price(it) + " in the mall)."));
 	as_collecting = true;
-	as_turnValueFloor = max(oldFloor, round(as_dropValue(it) / max(1.0, src.turns)));
+	autokol_turnValueFloor = max(oldFloor, round(as_dropValue(it) / max(1.0, src.turns)));
 	monster oldTarget = as_trackMonster;
 	item oldItem = as_collectItem;
 	as_trackMonster = src.target;
@@ -328,7 +315,7 @@ boolean as_collect(int qty, item it, as_source src, int limit)
 		as_collecting = false;
 		as_trackMonster = oldTarget;
 		as_collectItem = oldItem;
-		as_turnValueFloor = oldFloor;
+		autokol_turnValueFloor = oldFloor;
 	}
 	if(item_amount(it) < qty)
 	{
@@ -723,11 +710,6 @@ boolean as_buyFromBigBrother(item it, int cost)
 	return buy($coinmaster[Big Brother], 1, it);
 }
 
-boolean as_sushiMatInstalled()
-{
-	return get_property("hasSushiMat").to_boolean() || (get_campground() contains $item[sushi-rolling mat]);
-}
-
 item as_hatredItem();
 boolean as_dadWanted();		//dad.ash
 
@@ -749,7 +731,7 @@ boolean[item] AS_DAD_OUTFIT = $items[Goggles of Loathing, Stick-Knife of Loathin
 int as_fullnessReserve()
 {
 	if(get_property("dreadScroll7").to_int() != 0 || get_property("isMerkinHighPriest").to_boolean()
-		|| get_property("questS02Monkees") != "finished" || !as_sushiMatInstalled())
+		|| get_property("questS02Monkees") != "finished" || !autokol_sushiMatInstalled())
 	{
 		return 0;
 	}
@@ -758,355 +740,67 @@ int as_fullnessReserve()
 	return scholar ? 2 : 0;
 }
 
-// ---------------------------------------------------------------- diet
-// Spleen first and straight away (nothing waits on it): spleen items you own that give adventures, best per
-// spleen first, then (farming for meat) a lustrous oyster egg. Never Instant Karma, never anything worth more
-// than autosea_spleenMaxValue. Food and drink only when adventures run low, so organs stay open for quest steps:
-// drinks in a batch under The Ode to Booze, food after, and 2 fullness kept for the worktea clue while it's needed.
-
-boolean as_spleenCandidate(item it, int room)
-{
-	if(it.spleen <= 0 || it.spleen > room || it.levelreq > my_level() || it == $item[Instant Karma])
-	{
-		return false;	//Instant Karma is worth more as Karma at ascension
-	}
-	if(it.notes.contains_text("Vampyre") || it.notes.contains_text("Zombie"))
-	{
-		return false;
-	}
-	int maxValue = as_setting("spleenMaxValue", "5000").to_int();
-	return !it.tradeable || mall_price(it) <= maxValue;
-}
-
-// spleen items that give adventures and sell in quantity (4 spleen, 7-8 adventures each)
-boolean[item] AS_SPLEEN_BUY = $items[strange paste, demonic paste, ectoplasmic paste, elemental paste, Crimbo paste,
-	grim fairy tale, Unconscious Collective Dream Jar, powdered gold];
-
-// the cheapest of those to buy, if its cost per adventure is below what a farm turn earns
-string as_spleenWhy;	//why nothing was bought, for the report
-
-item as_spleenToBuy(int room)
-{
-	if(!as_setting("buySpleen", "true").to_boolean())
-	{
-		as_spleenWhy = "buying spleen items is off (autosea_buySpleen)";
-		return $item[none];
-	}
-	if(!as_buyingAllowed())
-	{
-		as_spleenWhy = can_interact() ? "buying is off (autosea_buy)" : "no mall access yet";
-		return $item[none];
-	}
-	item best = $item[none];
-	float turnValue = as_bestTurnValue();
-	float bestCost = turnValue;
-	item cheapest = $item[none];
-	float cheapestCost = 999999;
-	foreach it in AS_SPLEEN_BUY
-	{
-		if(it.spleen > room || it.levelreq > my_level() || autokol_avgAdventures(it) <= 0)
-		{
-			continue;
-		}
-		int price = mall_price(it);
-		if(price <= 0)
-		{
-			continue;
-		}
-		float perAdv = price / autokol_avgAdventures(it);
-		if(perAdv < cheapestCost)
-		{
-			cheapest = it;
-			cheapestCost = perAdv;
-		}
-		if(price <= as_setting("spleenMaxValue", "5000").to_int() && perAdv < bestCost)
-		{
-			best = it;
-			bestCost = perAdv;
-		}
-	}
-	if(best == $item[none])
-	{
-		as_spleenWhy = cheapest == $item[none] ? "no mall price for any spleen item that fits in " + room
-			: "the cheapest, " + cheapest + ", is about " + round(cheapestCost) + " meat an adventure, more than a farm turn earns (" + round(turnValue) + ")";
-		return $item[none];
-	}
-	if(!as_acquire(1, best))
-	{
-		as_spleenWhy = "couldn't buy " + best + " (see above)";
-		return $item[none];
-	}
-	return best;
-}
-
-// Spleen to keep for sea jelly (1 spleen, 10 turns of Fishy). Without Fishy every sea adventure costs 2 turns,
-// so 1 spleen of jelly saves up to 10 turns, more than any spleen item gives in adventures. Keep enough to
-// cover today's adventures (plus moreAdventures about to be gained) that the other Fishy sources won't:
-// Fishy already running, the Skate Park lutz, the fishy pipe, and sushi while there's stomach room.
-// autosea_jellySpleen = false keeps none: autohobo sets it while it asks "autosea diet" to eat and drink for Hobopolis.
-// Fishy turns today's sources other than spleen will give: Fishy already running, the Skate Park lutz, the fishy
-// pipe, and sushi while there's stomach room
-float as_fishyCovered()
-{
-	float covered = have_effect($effect[Fishy]);
-	if(get_property("skateParkStatus") == "ice" && !get_property("_skateBuff1").to_boolean())
-	{
-		covered += 30;
-	}
-	if(!get_property("_fishyPipeUsed").to_boolean() && available_amount($item[fishy pipe]) > 0)
-	{
-		covered += 10;
-	}
-	if(as_setting("eatSushi", "true").to_boolean() && as_sushiMatInstalled())
-	{
-		int room = fullness_limit() - my_fullness() - as_fullnessReserve();
-		covered += 45 * floor(room / 3) + (room % 3 == 2 ? 20 : 0);	//maki, and a nigiri for 2 left over
-	}
-	return covered;
-}
-
-int as_jellySpleenReserve(float moreAdventures)
-{
-	if(!as_setting("useSpleen", "true").to_boolean() || !as_setting("jellySpleen", "true").to_boolean())
-	{
-		return 0;
-	}
-	float uncovered = my_adventures() + moreAdventures - as_fishyCovered();
-	return uncovered <= 0 ? 0 : ceil(uncovered / 10);
-}
-
-// ---------------------------------------------------------------- drinks and Fishy
-// "autosea diet" fills the organs for other scripts (autoslime, autodread, autohobo, nemesis.ash), which adventure
-// on land, where Fishy is worth nothing
+// ---------------------------------------------------------------- diet (autokol_diet.ash)
+// The diet is shared with the other auto scripts (autokol_diet.ash, moved from here); autosea sets its switches from
+// autosea's own state before each call. "autosea diet" (as_landDiet) is for other scripts' land adventures, where Fishy
+// is worth nothing.
 boolean as_landDiet = false;
 
-// sea adventures that adv adventures buy with fishy turns of Fishy: 1 turn each with Fishy, 2 without
-float as_seaTurns(float adv, float fishy)
+void as_dietSwitches()
 {
-	return fishy >= adv ? adv : (adv + fishy) / 2;
+	autokol_dietScript = "autosea";
+	autokol_dietPrefs = "autosea";
+	autokol_dietFishy = !as_landDiet;
+	autokol_dietFullnessReserve = as_fullnessReserve();
+	autokol_dietAt = -1;
+	autokol_dietTurnLimit = as_turnLimit > 0;
+	autokol_dietGetter = "as_acquire";
+	//a lustrous oyster egg's +50% Meat: only while farming for Meat, and only if it pays in the zone farmed last
+	location zone = get_property("autosea_lastFarmZone").to_location();
+	autokol_dietEggOk = as_setting("farmGoal", "both") != "stats" && item_amount($item[lustrous oyster egg]) > 0
+		&& have_effect($effect[Lustre After Wealth]) == 0 && as_worthBuff(as_costPerTurn($item[lustrous oyster egg], zone), zone);
 }
 
-// Fishy turns to come: the other sources, and sea jelly for the spleen that's left (kept for it). On land, Fishy
-// is treated as covering everything, so drinks are judged on adventures alone.
-float as_fishyAhead()
-{
-	if(as_landDiet)
-	{
-		return 999999;
-	}
-	float fishy = as_fishyCovered();
-	if(as_setting("useSpleen", "true").to_boolean() && as_setting("jellySpleen", "true").to_boolean())
-	{
-		fishy += 10 * (spleen_limit() - my_spleen_use());
-	}
-	return fishy;
-}
-
-// everything that gives Fishy, found once in KoLmafia's data: booze (Haymaker, Herringtini, Centauri fish wine, ...),
-// food (Aldebaran sardines, shoo-fish pie, old chum, fish meat), spleen items (sea jelly, fish sauce, fishy paste)
-// and potions that take no organ (fish juice box, cuppa Gill tea, concentrated fish broth, ...)
-boolean[item] as_fishySourceList;
-boolean as_fishySourcesListed = false;
-
-boolean[item] as_fishySources()
-{
-	if(!as_fishySourcesListed)
-	{
-		foreach it in $items[]
-		{
-			if(effect_modifier(it, "Effect") == $effect[Fishy])
-			{
-				as_fishySourceList[it] = true;
-			}
-		}
-		as_fishySourcesListed = true;
-	}
-	return as_fishySourceList;
-}
-
-// the Fishy sources for one organ: "food", "booze", "spleen", or "none" for potions that take no organ
-boolean[item] as_fishySources(string organ)
-{
-	boolean[item] list;
-	foreach it in as_fishySources()
-	{
-		string its = it.fullness > 0 ? "food" : it.inebriety > 0 ? "booze" : it.spleen > 0 ? "spleen" : "none";
-		if(its == organ)
-		{
-			list[it] = true;
-		}
-	}
-	return list;
-}
-
-boolean[item] as_fishyDrinks()
-{
-	return as_fishySources("booze");
-}
-
-int as_drinkFishy(item it)
-{
-	return effect_modifier(it, "Effect") == $effect[Fishy] ? numeric_modifier(it, "Effect Duration").to_int() : 0;
-}
-
-// ---------------------------------------------------------------- The Ode to Booze from a buffbot
-// autokol_common.ash's buffbots (autosea_buffbotOde = false turns them off)
-boolean as_buffbotOdePossible()
-{
-	return as_setting("buffbotOde", "true").to_boolean() && autokol_buffbotOdePossible();
-}
-
-boolean as_buffbotOde(int turns)
-{
-	if(!as_setting("buffbotOde", "true").to_boolean())
-	{
-		return have_effect($effect[Ode to Booze]) > 0;
-	}
-	return autokol_buffbotOde("autosea", turns, true);
-}
-
-// a drink's adventures, with The Ode to Booze's 1 per drunkenness when you know it or a buffbot can cast it
-float as_drinkAdventures(item it)
-{
-	return autokol_avgAdventures(it) + (have_skill($skill[The Ode to Booze]) || as_buffbotOdePossible() ? it.inebriety : 0);
-}
-
-// a food's or drink's adventures (drinks with Ode)
-float as_dietAdventures(item it)
-{
-	return it.inebriety > 0 ? as_drinkAdventures(it) : autokol_avgAdventures(it);
-}
-
-// The food (food) or drink that buys the most sea adventures per organ point, given adv adventures and fishy turns
-// of Fishy to come: the usual one (autosea_food, autosea_booze), or one that gives Fishy (fishyOnly: only those).
-// Its Fishy only counts while Fishy is short of the adventures. Never one whose adventures cost more than a turn
-// earns; a Fishy one must be owned or for sale at maxPrice or less. Fish meat is kept for sushi while the
-// sushi-rolling mat is installed.
-item as_bestConsumable(boolean food, int room, float adv, float fishy, boolean fishyOnly, int maxPrice)
-{
-	boolean[item] options;
-	foreach it in as_fishySources(food ? "food" : "booze")
-	{
-		if(food && as_sushiMatInstalled() && $items[beefy fish meat, glistening fish meat, slick fish meat] contains it)
-		{
-			continue;
-		}
-		if(available_amount(it) > 0 || (as_buyingAllowed() && mall_price(it) > 0 && mall_price(it) <= maxPrice))
-		{
-			options[it] = true;
-		}
-	}
-	item usual = food ? as_setting("food", "autumn-spice donut").to_item() : as_setting("booze", "elemental caipiroska").to_item();
-	if(!fishyOnly && usual != $item[none] && (available_amount(usual) > 0 || mall_price(usual) <= maxPrice))
-	{
-		options[usual] = true;
-	}
-	item best = $item[none];
-	float bestGain = 0;
-	foreach it in options
-	{
-		int size = food ? it.fullness : it.inebriety;
-		if(size <= 0 || size > room || it.levelreq > my_level() || !is_unrestricted(it)
-			|| it.notes.contains_text("Vampyre") || it.notes.contains_text("Zombie")
-			|| mall_price(it) / max(1.0, as_dietAdventures(it)) >= as_bestTurnValue())
-		{
-			continue;
-		}
-		float gain = (as_seaTurns(adv + as_dietAdventures(it), fishy + as_drinkFishy(it)) - as_seaTurns(adv, fishy)) / size;
-		if(gain > bestGain)
-		{
-			best = it;
-			bestGain = gain;
-		}
-	}
-	return best;
-}
-
-item as_bestDrink(int room, float adv, float fishy, boolean fishyOnly, int maxPrice)
-{
-	return as_bestConsumable(false, room, adv, fishy, fishyOnly, maxPrice);
-}
-
-item as_bestFood(int room, float adv, float fishy, boolean fishyOnly, int maxPrice)
-{
-	return as_bestConsumable(true, room, adv, fishy, fishyOnly, maxPrice);
-}
-
-boolean as_dietSpleenForTurns()
-{
-	if(!as_setting("diet", "true").to_boolean() || !as_setting("useSpleen", "true").to_boolean())
-	{
-		return false;
-	}
-	boolean acted = false;
-	while(spleen_limit() - my_spleen_use() > 0)
-	{
-		int keep = as_jellySpleenReserve(8);	//a typical spleen item gives about 7.5 adventures
-		int room = spleen_limit() - my_spleen_use() - keep;
-		if(room <= 0)
-		{
-			as_spleenWhy = "keeping it for sea jelly, since nothing else will give Fishy for today's adventures";
-			if(!get_property("_autosea_spleenWhySaid").to_boolean())
-			{
-				as_info("Leaving " + (spleen_limit() - my_spleen_use()) + " spleen free: " + as_spleenWhy + ".");
-				set_property("_autosea_spleenWhySaid", "true");
-			}
-			break;
-		}
-		item best = $item[none];
-		float bestRatio = 0;
-		foreach it, n in get_inventory()
-		{
-			if(as_spleenCandidate(it, room) && autokol_avgAdventures(it) > 0
-				&& (!it.tradeable || mall_price(it) / autokol_avgAdventures(it) < as_bestTurnValue()))
-			{
-				float ratio = autokol_avgAdventures(it) / it.spleen;
-				if(ratio > bestRatio)
-				{
-					best = it;
-					bestRatio = ratio;
-				}
-			}
-		}
-		location zone = get_property("autosea_lastFarmZone").to_location();
-		if(best == $item[none] && as_setting("farmGoal", "both") != "stats" && room >= 1
-			&& have_effect($effect[Lustre After Wealth]) == 0 && item_amount($item[lustrous oyster egg]) > 0
-			&& as_worthBuff(as_costPerTurn($item[lustrous oyster egg], zone), zone))
-		{
-			best = $item[lustrous oyster egg];	//+50% Meat Drop for 50 turns
-		}
-		if(best == $item[none])
-		{
-			best = as_spleenToBuy(room);
-		}
-		if(best == $item[none])
-		{
-			if(!get_property("_autosea_spleenWhySaid").to_boolean())
-			{
-				as_info("Leaving " + room + " spleen free: " + as_spleenWhy + ".");
-				set_property("_autosea_spleenWhySaid", "true");
-			}
-			break;
-		}
-		int before = my_spleen_use();
-		chew(1, best);
-		if(my_spleen_use() == before)
-		{
-			break;
-		}
-		acted = true;
-	}
-	return acted;
-}
-
-// with the diet and Fishy exempt from the quest's Meat reserve (as_questMeatReserve)
+// each with the diet and Fishy exempt from the quest's Meat reserve (as_questMeatReserve)
 boolean as_dietSpleen()
 {
 	boolean was = as_buyingForTurns;
 	as_buyingForTurns = true;
 	try
 	{
-		return as_dietSpleenForTurns();
+		as_dietSwitches();
+		return autokol_dietSpleen();
+	}
+	finally
+	{
+		as_buyingForTurns = was;
+	}
+}
+
+boolean as_dietTopUp()
+{
+	boolean was = as_buyingForTurns;
+	as_buyingForTurns = true;
+	try
+	{
+		as_dietSwitches();
+		return autokol_dietTopUp();
+	}
+	finally
+	{
+		as_buyingForTurns = was;
+	}
+}
+
+// fill the organs that are left once adventures run out; true if that gave enough for another sea adventure
+boolean as_bedtimeTopUp()
+{
+	boolean was = as_buyingForTurns;
+	as_buyingForTurns = true;
+	try
+	{
+		as_dietSwitches();
+		return autokol_bedtimeTopUp();
 	}
 	finally
 	{
@@ -1116,8 +810,6 @@ boolean as_dietSpleen()
 
 // the diet as a task of its own, first in the list: it has to run even when there are too few adventures
 // left to adventure (that's exactly when food and drink are needed)
-boolean as_dietTopUp();
-
 boolean as_dietTask()
 {
 	boolean chewed = as_dietSpleen();
@@ -1125,198 +817,7 @@ boolean as_dietTask()
 	return chewed || consumed;
 }
 
-void as_odeFor(int turns);
-
-// eat or drink when adventures run low; never touches the worktea fullness
-boolean as_dietTopUpForTurns()
-{
-	if(!as_setting("diet", "true").to_boolean() || my_adventures() > as_advReserve() + as_setting("dietAt", "6").to_int())
-	{
-		return false;
-	}
-	//an adventure is only worth buying for less than a turn earns
-	int maxPrice = min(as_setting("dietMaxPrice", "1000").to_int(), as_bestTurnValue() * 6);
-	//drinks first, in a batch under The Ode to Booze: each the one that buys the most sea adventures per
-	//drunkenness, so a drink that gives Fishy beats autosea_booze while Fishy is short of the adventures
-	int batch = as_setting("boozeBatch", "5").to_int();
-	int liver = inebriety_limit() - my_inebriety();
-	float adv = my_adventures();
-	float fishy = as_fishyAhead();
-	int[item] plan;
-	int planned = 0;
-	while(planned < batch)
-	{
-		item next = as_bestDrink(liver, adv, fishy, false, maxPrice);
-		if(next == $item[none])
-		{
-			break;
-		}
-		plan[next] += 1;
-		planned += 1;
-		liver -= next.inebriety;
-		adv += as_drinkAdventures(next);
-		fishy += as_drinkFishy(next);
-	}
-	int drunkenness = 0;
-	foreach it, n in plan
-	{
-		if(!as_fetch(n, it) && mall_price(it) <= maxPrice)
-		{
-			as_acquire(n, it);
-		}
-		plan[it] = min(n, item_amount(it));
-		drunkenness += plan[it] * it.inebriety;
-	}
-	if(drunkenness > 0)
-	{
-		as_odeFor(drunkenness);
-		foreach it, n in plan
-		{
-			if(n > 0)
-			{
-				as_info("Drinking " + n + " " + it + (have_effect($effect[Ode to Booze]) > 0 ? " under The Ode to Booze." : "."));
-				//drinksilent: never stop an unattended run on KoLmafia's "drink without Ode?" question
-				drinksilent(n, it);
-			}
-		}
-		return true;
-	}
-	//then food, keeping fullness for quest steps: each the one that buys the most sea adventures per fullness, so
-	//a food that gives Fishy (Aldebaran sardines, shoo-fish pie, ...) beats autosea_food while Fishy is short
-	int room = fullness_limit() - my_fullness() - as_fullnessReserve();
-	int[item] meals;
-	int eats = 0;
-	while(eats < 5)
-	{
-		item next = as_bestFood(room, adv, fishy, false, maxPrice);
-		if(next == $item[none])
-		{
-			break;
-		}
-		meals[next] += 1;
-		eats += 1;
-		room -= next.fullness;
-		adv += autokol_avgAdventures(next);
-		fishy += as_drinkFishy(next);
-	}
-	boolean ate = false;
-	foreach it, n in meals
-	{
-		if(!as_fetch(n, it) && mall_price(it) <= maxPrice)
-		{
-			as_acquire(n, it);
-		}
-		int have = min(n, item_amount(it));
-		if(have > 0)
-		{
-			as_info("Eating " + have + " " + it + ".");
-			eatsilent(have, it);	//no "eat without milk?" question mid-run
-			ate = true;
-		}
-	}
-	return ate;
-}
-
-// with the diet and Fishy exempt from the quest's Meat reserve (as_questMeatReserve)
-boolean as_dietTopUp()
-{
-	boolean was = as_buyingForTurns;
-	as_buyingForTurns = true;
-	try
-	{
-		return as_dietTopUpForTurns();
-	}
-	finally
-	{
-		as_buyingForTurns = was;
-	}
-}
-
-// The Ode to Booze for at least this many turns before drinking, if you know it
-void as_odeFor(int turns)
-{
-	if(have_skill($skill[The Ode to Booze]) && have_effect($effect[Ode to Booze]) == 0)
-	{
-		//song slots full: shrug the song with the fewest turns left (the buff step recasts it later), so the
-		//drinks get Ode's extra adventures
-		effect shortest = $effect[none];
-		foreach eff in my_effects()
-		{
-			if(eff.song && eff != $effect[Ode to Booze] && (shortest == $effect[none] || have_effect(eff) < have_effect(shortest)))
-			{
-				shortest = eff;
-			}
-		}
-		if(!as_skillFitsLimits($skill[The Ode to Booze]) && shortest != $effect[none])
-		{
-			as_info("Shrugging " + shortest + " to make room for The Ode to Booze.");
-			cli_execute("shrug " + shortest);
-		}
-	}
-	if(have_skill($skill[The Ode to Booze]))
-	{
-		//MP is often low straight after a fight; restoring it costs far less than the adventures Ode adds
-		if(have_effect($effect[Ode to Booze]) < turns && my_mp() < mp_cost($skill[The Ode to Booze]))
-		{
-			restore_mp(mp_cost($skill[The Ode to Booze]));
-		}
-		while(have_effect($effect[Ode to Booze]) < turns && my_mp() >= mp_cost($skill[The Ode to Booze]))
-		{
-			int odeBefore = have_effect($effect[Ode to Booze]);
-			use_skill(1, $skill[The Ode to Booze]);
-			if(have_effect($effect[Ode to Booze]) == odeBefore)
-			{
-				break;
-			}
-		}
-	}
-	else
-	{
-		as_buffbotOde(turns);
-	}
-}
-
-// ---------------------------------------------------------------- bedtime
-// When there's not enough left for another sea adventure, nothing held back is needed today: stomach, liver and
-// spleen all come back at rollover. Fill what's left with what you own (sushi first, since its Fishy lasts into
-// tomorrow), and if that gives enough for another adventure carry on. Otherwise drink a nightcap and wear
-// rollover-adventure gear.
-
-// the best food or drink you own that fits the room, by adventures per organ point (perOrgan) or in total.
-// Never something worth more in the mall than the adventures it gives.
-item as_bestOwnedConsumable(boolean food, int room, boolean perOrgan)
-{
-	item best = $item[none];
-	float bestScore = 0;
-	foreach it, n in get_inventory()
-	{
-		int size = food ? it.fullness : it.inebriety;
-		float adv = autokol_avgAdventures(it);
-		if(size <= 0 || size > room || adv <= 0 || it.levelreq > my_level()
-			|| it.notes.contains_text("Vampyre") || it.notes.contains_text("Zombie")
-			|| $items[beefy fish meat, glistening fish meat, slick fish meat, white rice, seaweed] contains it	//sushi makings
-			|| $items[slimy sweetbreads, slimy fermented bile bladder] contains it)	//kept for their Slime Tube buffs (autoslime)
-		{
-			continue;
-		}
-		if(it.tradeable && mall_price(it) / adv >= as_bestTurnValue())
-		{
-			continue;
-		}
-		float score = perOrgan ? adv / size : adv;
-		if(score > bestScore)
-		{
-			best = it;
-			bestScore = score;
-		}
-	}
-	return best;
-}
-
-boolean as_bedtimeTopUp();
-
-// "autosea diet": the usual food and drink (autosea_booze, autosea_food: fetched, or bought while an adventure from
-// them costs less than a turn earns), or else the best you own for the room that's left
+// "autosea diet": the usual food and drink, or else the best you own for the room that's left
 void as_dietNow()
 {
 	if(!as_dietTopUp())
@@ -1325,78 +826,11 @@ void as_dietNow()
 	}
 }
 
-// fill the organs that are left. Returns true if there's now enough for another sea adventure.
-boolean as_bedtimeTopUp()
-{
-	if(!as_setting("diet", "true").to_boolean() || as_haveAdventures() || as_turnLimit > 0)
-	{
-		return false;
-	}
-	as_dietSpleen();
-	while(as_setting("eatSushi", "true").to_boolean() && as_sushiMatInstalled() && fullness_limit() - my_fullness() >= 3
-		&& as_acquire(1, $item[beefy fish meat]) && as_acquire(1, $item[white rice]) && as_acquire(1, $item[seaweed]))
-	{
-		int before = my_fullness();
-		as_info("Rolling and eating a beefy maki with the stomach that's left (its Fishy lasts into tomorrow).");
-		cli_execute("create 1 beefy maki");
-		if(my_fullness() == before)
-		{
-			break;
-		}
-	}
-	while(fullness_limit() > my_fullness())
-	{
-		item food = as_bestOwnedConsumable(true, fullness_limit() - my_fullness(), true);
-		if(food == $item[none])
-		{
-			break;
-		}
-		int before = my_fullness();
-		as_info("Eating " + food + " with the stomach that's left.");
-		eatsilent(1, food);
-		if(my_fullness() == before)
-		{
-			break;
-		}
-	}
-	while(inebriety_limit() > my_inebriety())
-	{
-		item booze = as_bestOwnedConsumable(false, inebriety_limit() - my_inebriety(), true);
-		if(booze == $item[none])
-		{
-			break;
-		}
-		int before = my_inebriety();
-		as_odeFor(booze.inebriety);
-		as_info("Drinking " + booze + " with the liver that's left.");
-		drinksilent(1, booze);
-		if(my_inebriety() == before)
-		{
-			break;
-		}
-	}
-	return as_haveAdventures();
-}
-
 // a nightcap and rollover gear, once the day's adventures are spent
 void as_bedtime()
 {
-	if(as_haveAdventures() || as_turnLimit > 0)
-	{
-		return;
-	}
-	if(as_setting("diet", "true").to_boolean() && my_inebriety() <= inebriety_limit())
-	{
-		item cap = as_bestOwnedConsumable(false, 999, false);
-		if(cap != $item[none])
-		{
-			as_odeFor(cap.inebriety);
-			as_info("Drinking " + cap + " as a nightcap.");
-			overdrink(1, cap);
-		}
-	}
-	as_info("Wearing gear for extra adventures at rollover.");
-	maximize("Adventures, -tie", false);
+	as_dietSwitches();
+	autokol_bedtime();
 }
 
 // ---------------------------------------------------------------- Fishy (halves the cost of sea adventures)
@@ -1442,7 +876,7 @@ void as_ensureFishyForTurns(location loc)
 	}
 	//potions that take no organ (fish juice box, cuppa Gill tea, concentrated fish broth, ...): the cheapest per turn
 	item potion = $item[none];
-	foreach it in as_fishySources("none")
+	foreach it in autokol_fishySources("none")
 	{
 		if(it != $item[fishy pipe] && it.levelreq <= my_level() && is_unrestricted(it) && as_fishyAffordable(it, loc)
 			&& (potion == $item[none] || as_costPerTurn(it, loc) < as_costPerTurn(potion, loc)))
@@ -1462,7 +896,7 @@ void as_ensureFishyForTurns(location loc)
 	//With only 2 fullness left, a beefy nigiri (no seaweed): 4-8 adventures and 20 Fishy. Run 106 stopped for want
 	//of Fishy with the spleen full and 2 fullness unused.
 	int room = fullness_limit() - my_fullness() - as_fullnessReserve();
-	if(as_setting("eatSushi", "true").to_boolean() && as_sushiMatInstalled() && room >= 2)
+	if(as_setting("eatSushi", "true").to_boolean() && autokol_sushiMatInstalled() && room >= 2)
 	{
 		boolean maki = room >= 3;
 		if(as_acquire(1, $item[beefy fish meat]) && as_acquire(1, $item[white rice]) && (!maki || as_acquire(1, $item[seaweed])))
@@ -1479,10 +913,10 @@ void as_ensureFishyForTurns(location loc)
 	if(as_setting("useSpleen", "true").to_boolean() && spleenRoom >= 1)
 	{
 		item best = $item[none];
-		foreach it in as_fishySources("spleen")
+		foreach it in autokol_fishySources("spleen")
 		{
 			if(it.spleen <= spleenRoom && it.levelreq <= my_level() && is_unrestricted(it) && as_fishyAffordable(it, loc)
-				&& (best == $item[none] || as_drinkFishy(it).to_float() / it.spleen > as_drinkFishy(best).to_float() / best.spleen))
+				&& (best == $item[none] || autokol_fishyTurns(it).to_float() / it.spleen > autokol_fishyTurns(best).to_float() / best.spleen))
 			{
 				best = it;
 			}
@@ -1499,10 +933,10 @@ void as_ensureFishyForTurns(location loc)
 	if(as_setting("diet", "true").to_boolean())
 	{
 		int maxPrice = min(as_setting("dietMaxPrice", "1000").to_int(), as_bestTurnValue() * 6);
-		item drink = as_bestDrink(inebriety_limit() - my_inebriety(), my_adventures(), 0, true, maxPrice);
+		item drink = autokol_bestDrink(inebriety_limit() - my_inebriety(), my_adventures(), 0, true, maxPrice);
 		if(drink != $item[none] && as_acquire(1, drink))
 		{
-			as_odeFor(drink.inebriety);
+			autokol_odeFor(drink.inebriety);
 			as_info("Drinking a " + drink + " for Fishy" + (have_effect($effect[Ode to Booze]) > 0 ? ", under The Ode to Booze." : "."));
 			drinksilent(1, drink);
 			if(as_isFishy()) return;
@@ -1510,7 +944,7 @@ void as_ensureFishyForTurns(location loc)
 		}
 		//stomach: a food that gives Fishy (Aldebaran sardines, shoo-fish pie, old chum, ...), the one that buys the
 		//most sea adventures per fullness
-		item food = as_bestFood(fullness_limit() - my_fullness() - as_fullnessReserve(), my_adventures(), 0, true, maxPrice);
+		item food = autokol_bestFood(fullness_limit() - my_fullness() - as_fullnessReserve(), my_adventures(), 0, true, maxPrice);
 		if(food != $item[none] && as_acquire(1, food))
 		{
 			as_info("Eating a " + food + " for Fishy.");
@@ -1973,7 +1407,7 @@ boolean as_sushiMatFailed = false;
 
 boolean as_sushiMat()
 {
-	if(!as_wantSushiMat() || as_sushiMatFailed || as_sushiMatInstalled())
+	if(!as_wantSushiMat() || as_sushiMatFailed || autokol_sushiMatInstalled())
 	{
 		return false;
 	}
@@ -1982,7 +1416,7 @@ boolean as_sushiMat()
 	{
 		as_sushiMatRefreshed = true;
 		visit_url("campground.php");
-		if(as_sushiMatInstalled())
+		if(autokol_sushiMatInstalled())
 		{
 			as_info("Your sushi-rolling mat is already installed.");
 			return false;
@@ -2000,7 +1434,7 @@ boolean as_sushiMat()
 	as_info("Installing the sushi-rolling mat.");
 	string reply = visit_url("inv_use.php?pwd&whichitem=" + $item[sushi-rolling mat].to_int());
 	visit_url("campground.php");
-	if(!as_sushiMatInstalled())
+	if(!autokol_sushiMatInstalled())
 	{
 		as_sushiMatFailed = true;
 		matcher m = create_matcher("<td[^>]*>((?:(?!<td).)*?(?:mat|kitchen)(?:(?!<td).)*?)</td>", reply);
@@ -2798,7 +2232,7 @@ void as_printStatus()
 	line("Mom", step >= 999);
 	print("Helpers:", "blue");
 	line("fishy pipe" + (get_property("_fishyPipeUsed").to_boolean() ? " (used today)" : ""), available_amount($item[fishy pipe]) > 0);
-	line("sushi-rolling mat" + (!as_sushiMatInstalled() && available_amount($item[sushi-rolling mat]) > 0 ? " (owned, not installed yet)" : ""), as_sushiMatInstalled());
+	line("sushi-rolling mat" + (!autokol_sushiMatInstalled() && available_amount($item[sushi-rolling mat]) > 0 ? " (owned, not installed yet)" : ""), autokol_sushiMatInstalled());
 	line("aerated diving helmet", available_amount($item[aerated diving helmet]) > 0);
 	line("Skate Park (" + get_property("skateParkStatus") + ")", get_property("skateParkStatus") == "ice");
 	line("Midget Clownfish", have_familiar($familiar[Midget Clownfish]));

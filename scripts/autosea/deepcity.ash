@@ -128,7 +128,7 @@ boolean as_workteaClue()
 	{
 		return false;
 	}
-	if(!as_sushiMatInstalled())
+	if(!autokol_sushiMatInstalled())
 	{
 		return false;
 	}

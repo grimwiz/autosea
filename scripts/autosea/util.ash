@@ -2,6 +2,7 @@
 
 // helpers shared with autokol and the other auto scripts (autokol's repo), such as the hoverboard's daily count
 import <autokol/autokol_common.ash>
+import <autokol/autokol_diet.ash>
 
 // ---------------------------------------------------------------- logging
 
@@ -489,20 +490,11 @@ void as_recordTurn(location loc, int value)
 
 // the best a turn is known to earn in the zones you farm: what spending adventures (drinks, food, spleen) and
 // collecting instead of farming are measured against. Not the last zone you happened to adventure in.
-int as_turnValueFloor;	//while collecting a wanted item, a turn is worth at least its share of that item
-
+// autokol_seaTurnValue (autokol_diet.ash): the best known of these zones' values, or autosea_defaultTurnValue; while
+// collecting a wanted item, at least that item's share of a turn (autokol_turnValueFloor)
 int as_bestTurnValue()
 {
-	int best = 0;
-	foreach loc in $locations[The Briny Deeps, The Briniest Deepests, The Coral Corral, The Mer-Kin Outpost,
-		The Marinara Trench, Anemone Mine, Madness Reef, The Dive Bar]
-	{
-		if(as_turnValueKnown(loc))
-		{
-			best = max(best, as_turnValue(loc));
-		}
-	}
-	return max(as_turnValueFloor, best > 0 ? best : as_setting("defaultTurnValue", "400").to_int());
+	return autokol_seaTurnValue();
 }
 
 // ---------------------------------------------------------------- what a zone's drops are worth

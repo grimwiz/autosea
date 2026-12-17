@@ -10,7 +10,7 @@ since r29000;
 //   autosea status   show progress without adventuring
 //   autosea farm [N] the quest as far as the boot (Big Brother, who sells the pearl zones' maps), further only for an
 //                    item not owned, then farm pearls, meat and stats in the best safe sea zone (at most N turns in all)
-//   autosea diet     eat and drink for more adventures (the other auto scripts call this when they run out)
+//   autosea diet     eat and drink for more adventures (autokol_diet.ash, shared with the other auto scripts)
 
 import <autosea/util.ash>
 import <autosea/tasks.ash>
@@ -259,20 +259,16 @@ void main(string... args)
 		return;
 	}
 	as_emptyStorage();
-	//"autosea diet": eat and drink for more adventures and stop there. autoslime, autodread and autohobo call it
-	//when they run out of adventures, so every script fills the organs the same way.
+	//"autosea diet": eat and drink for more adventures and stop there (the shared diet, autokol_diet.ash, which the
+	//other auto scripts now import)
 	if(command == "diet")
 	{
-		int before = my_adventures();
-		as_landDiet = true;	//for other scripts' land adventures: Fishy is worth nothing there
-		as_dietNow();
-		as_info(my_adventures() > before ? "Ate and drank for " + (my_adventures() - before) + " more adventures."
-			: "Nothing worth eating or drinking for more adventures (fullness " + my_fullness() + "/" + fullness_limit()
-				+ ", drunkenness " + my_inebriety() + "/" + inebriety_limit() + ", spleen " + my_spleen_use() + "/" + spleen_limit() + ").");
+		as_landDiet = true;	//for land adventures: Fishy is worth nothing there
+		as_dietSwitches();
+		autokol_diet();
 		return;
 	}
-	//"autosea bedtime": a nightcap and rollover gear, only once the day's adventures are spent. The other auto scripts
-	//call it when they stop out of adventures, so every script ends the day the same way.
+	//"autosea bedtime": a nightcap and rollover gear, only once the day's adventures are spent (autokol_diet.ash)
 	if(command == "bedtime")
 	{
 		as_bedtime();

@@ -241,7 +241,7 @@ boolean as_farmEquipFor(location loc)
 // means Veracity's daily setup finds the stomach full and leaves the food alone.
 void as_farmDiet()
 {
-	if(!as_setting("farmFillStomach", "false").to_boolean() || !as_setting("eatSushi", "true").to_boolean() || !as_sushiMatInstalled())
+	if(!as_setting("farmFillStomach", "false").to_boolean() || !as_setting("eatSushi", "true").to_boolean() || !autokol_sushiMatInstalled())
 	{
 		return;
 	}
