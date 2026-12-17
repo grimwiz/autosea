@@ -197,19 +197,6 @@ boolean as_haveAdventures()
 // ---------------------------------------------------------------- buff limits
 // The maximizer suggests every useful buff independently, ignoring limits: Accordion Thief songs (3, or 4 with
 // some gear), one expression at a time, and pasta thralls (binding one replaces the current one).
-int as_activeSongs()
-{
-	int n = 0;
-	foreach eff in my_effects()
-	{
-		if(eff.song)
-		{
-			n += 1;
-		}
-	}
-	return n;
-}
-
 boolean as_expressionActive()
 {
 	foreach eff in my_effects()
@@ -255,8 +242,7 @@ boolean as_skillFitsLimits(skill sk)
 	{
 		return false;	//already used up today
 	}
-	int maxSongs = (boolean_modifier("Four Songs") ? 4 : 3) + numeric_modifier("Additional Song").to_int();
-	if(sk.song && as_activeSongs() >= maxSongs)
+	if(sk.song && autokol_songs() >= autokol_songLimit())
 	{
 		return false;
 	}

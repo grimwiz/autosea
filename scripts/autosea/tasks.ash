@@ -731,18 +731,13 @@ boolean as_sushiMatInstalled()
 item as_hatredItem();
 boolean as_dadWanted();		//dad.ash
 
-boolean as_haveAnywhere(item it)
-{
-	return available_amount(it) > 0 || storage_amount(it) > 0 || closet_amount(it) > 0;
-}
-
 // the Scholar route (Yog-Urt) on autosea_deepcityPath = auto: whenever this class's Hatred piece isn't owned, even
 // if it was smithed into its Loathing piece (the Staff of Simmering Hatred is far better than the Stick-Knife for a
 // Mysticality class). That takes the temple's one boss, so Dad Sea Monkee waits for a class whose piece you own.
 boolean as_wantScholar()
 {
 	item hatred = as_hatredItem();
-	return hatred != $item[none] && !as_haveAnywhere(hatred);
+	return hatred != $item[none] && autokol_heldAnywhere(hatred) == 0;
 }
 
 boolean[item] AS_DAD_OUTFIT = $items[Goggles of Loathing, Stick-Knife of Loathing, Scepter of Loathing, Jeans of Loathing,
@@ -768,18 +763,6 @@ int as_fullnessReserve()
 // spleen first, then (farming for meat) a lustrous oyster egg. Never Instant Karma, never anything worth more
 // than autosea_spleenMaxValue. Food and drink only when adventures run low, so organs stay open for quest steps:
 // drinks in a batch under The Ode to Booze, food after, and 2 fullness kept for the worktea clue while it's needed.
-
-float as_avgAdventures(item it)
-{
-	matcher m = create_matcher("(\\d+)(?:-(\\d+))?", it.adventures);
-	if(!m.find())
-	{
-		return 0;
-	}
-	float low = m.group(1).to_float();
-	float high = m.group(2) == "" ? low : m.group(2).to_float();
-	return (low + high) / 2;
-}
 
 boolean as_spleenCandidate(item it, int room)
 {
@@ -821,7 +804,7 @@ item as_spleenToBuy(int room)
 	float cheapestCost = 999999;
 	foreach it in AS_SPLEEN_BUY
 	{
-		if(it.spleen > room || it.levelreq > my_level() || as_avgAdventures(it) <= 0)
+		if(it.spleen > room || it.levelreq > my_level() || autokol_avgAdventures(it) <= 0)
 		{
 			continue;
 		}
@@ -830,7 +813,7 @@ item as_spleenToBuy(int room)
 		{
 			continue;
 		}
-		float perAdv = price / as_avgAdventures(it);
+		float perAdv = price / autokol_avgAdventures(it);
 		if(perAdv < cheapestCost)
 		{
 			cheapest = it;
@@ -991,8 +974,7 @@ boolean as_buffbotOdePossible()
 // song slots full: shrug the song (other than Ode) with the fewest turns left, so Ode can land
 void as_songRoomForOde()
 {
-	int maxSongs = (boolean_modifier("Four Songs") ? 4 : 3) + numeric_modifier("Additional Song").to_int();
-	if(have_effect($effect[Ode to Booze]) > 0 || as_activeSongs() < maxSongs)
+	if(have_effect($effect[Ode to Booze]) > 0 || autokol_songs() < autokol_songLimit())
 	{
 		return;
 	}
@@ -1058,13 +1040,13 @@ boolean as_buffbotOde(int turns)
 // a drink's adventures, with The Ode to Booze's 1 per drunkenness when you know it or a buffbot can cast it
 float as_drinkAdventures(item it)
 {
-	return as_avgAdventures(it) + (have_skill($skill[The Ode to Booze]) || as_buffbotOdePossible() ? it.inebriety : 0);
+	return autokol_avgAdventures(it) + (have_skill($skill[The Ode to Booze]) || as_buffbotOdePossible() ? it.inebriety : 0);
 }
 
 // a food's or drink's adventures (drinks with Ode)
 float as_dietAdventures(item it)
 {
-	return it.inebriety > 0 ? as_drinkAdventures(it) : as_avgAdventures(it);
+	return it.inebriety > 0 ? as_drinkAdventures(it) : autokol_avgAdventures(it);
 }
 
 // The food (food) or drink that buys the most sea adventures per organ point, given adv adventures and fishy turns
@@ -1147,10 +1129,10 @@ boolean as_dietSpleenForTurns()
 		float bestRatio = 0;
 		foreach it, n in get_inventory()
 		{
-			if(as_spleenCandidate(it, room) && as_avgAdventures(it) > 0
-				&& (!it.tradeable || mall_price(it) / as_avgAdventures(it) < as_bestTurnValue()))
+			if(as_spleenCandidate(it, room) && autokol_avgAdventures(it) > 0
+				&& (!it.tradeable || mall_price(it) / autokol_avgAdventures(it) < as_bestTurnValue()))
 			{
-				float ratio = as_avgAdventures(it) / it.spleen;
+				float ratio = autokol_avgAdventures(it) / it.spleen;
 				if(ratio > bestRatio)
 				{
 					best = it;
@@ -1286,7 +1268,7 @@ boolean as_dietTopUpForTurns()
 		meals[next] += 1;
 		eats += 1;
 		room -= next.fullness;
-		adv += as_avgAdventures(next);
+		adv += autokol_avgAdventures(next);
 		fishy += as_drinkFishy(next);
 	}
 	boolean ate = false;
@@ -1381,7 +1363,7 @@ item as_bestOwnedConsumable(boolean food, int room, boolean perOrgan)
 	foreach it, n in get_inventory()
 	{
 		int size = food ? it.fullness : it.inebriety;
-		float adv = as_avgAdventures(it);
+		float adv = autokol_avgAdventures(it);
 		if(size <= 0 || size > room || adv <= 0 || it.levelreq > my_level()
 			|| it.notes.contains_text("Vampyre") || it.notes.contains_text("Zombie")
 			|| $items[beefy fish meat, glistening fish meat, slick fish meat, white rice, seaweed] contains it	//sushi makings
@@ -1839,7 +1821,7 @@ boolean as_dropBuffs(location loc, float least)
 	float drop = numeric_modifier("Item Drop");
 	float diver = max(0.0, numeric_modifier("Better Diver"));
 	int mp = my_mp() - 50;
-	int songsFree = (boolean_modifier("Four Songs") ? 4 : 3) + numeric_modifier("Additional Song").to_int() - as_activeSongs();
+	int songsFree = autokol_songLimit() - autokol_songs();
 	boolean[int] chosen;
 	foreach i, b in plan
 	{

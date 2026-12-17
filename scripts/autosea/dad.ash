@@ -43,7 +43,7 @@ string as_dadProblem()
 	}
 	foreach it in AS_DAD_OUTFIT
 	{
-		if(!as_haveAnywhere(it))
+		if(autokol_heldAnywhere(it) == 0)
 		{
 			return "no " + it;
 		}
@@ -230,7 +230,7 @@ string as_dadFilter(int round, monster enemy, string text)
 // "The sea should not go to dad, there's no item")
 boolean as_dadWanted()
 {
-	return !as_haveAnywhere($item[Pocket Square of Loathing]) && display_amount($item[Pocket Square of Loathing]) == 0;
+	return autokol_heldAnywhere($item[Pocket Square of Loathing]) == 0 && display_amount($item[Pocket Square of Loathing]) == 0;
 }
 
 boolean as_dadSeaMonkee()
