@@ -18,7 +18,7 @@ git checkout https://github.com/grimwiz/autosea.git
 
 Update later with `git update`.
 
-autosea imports `scripts/autokol/autokol_common.ash`, helpers it shares with autokol (such as keeping the hoverboard to 40 adventures a day, short of the 50 that blow it up). autokol isn't published yet, so that file has to be copied in by hand.
+autosea imports helpers it shares with [autokol](https://github.com/grimwiz/autokol) from `scripts/autokol/` (such as keeping the hoverboard to 40 adventures a day, short of the 50 that blow it up). autokol is listed in `dependencies.txt`, so KoLmafia installs it with autosea.
 
 ## Use
 
