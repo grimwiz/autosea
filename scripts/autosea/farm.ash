@@ -162,15 +162,6 @@ void as_farmFamiliar()
 	}
 }
 
-// Mom's daily food: Cereal Killer (+200 Experience, 50 turns) was behind most big stat days
-void as_farmDailies()
-{
-	if(as_monkeeStep() >= 999 && !get_property("_momFoodReceived").to_boolean() && as_setting("farmMomFood", "stats") != "none")
-	{
-		cli_execute("mom " + as_setting("farmMomFood", "stats"));
-	}
-}
-
 // Gear profiles from most profitable to most defensive. For each zone the first profile that passes the
 // survival check is used, so an easy zone gets meat gear and a hard one gets HP and damage reduction.
 // Re-chosen whenever the zone is re-picked (every 10 adventures), so it drifts back to greedy as you grow.
