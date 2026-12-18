@@ -70,6 +70,14 @@ as_farmZone[int] as_farmLadder()
 			add(loc, 13);
 		}
 	}
+	//then sand dollars for a pearl map waiting on them (user, 2026-12-18: "after pearls, it should be able to farm
+	//dollars"). Both accounts' logs: the Outpost about 0.8 a turn (its Intent non-combats, about 10 each), the Wreck
+	//about 0.24 (Mer-kin scavengers, about 0.8 a fight), other farm zones about 0. The first safe one is farmed.
+	if(as_farmUntilMeat == 0 && as_sandDollarsWanted())
+	{
+		add($location[The Mer-Kin Outpost], 16);
+		add($location[The Wreck of the Edgar Fitzsimmons], 13);
+	}
 	string goal = as_farmGoal();
 	if(goal == "stats")
 	{
@@ -538,8 +546,12 @@ void as_farm(int turns)
 		//but never walk away from a pearl in progress
 		boolean pearlDone = as_pearlProperty(zone) != "" && !as_pearlAvailable(zone);
 		boolean pearlInProgress = as_pearlAvailable(zone) && as_pearlProgress(zone) > 0;
-		if(zone == $location[none] || pearlDone || (sincePick >= 10 && !pearlInProgress))
+		//sand dollar farming: buy the map at 50 (its zone then joins the pearls) and pick again
+		boolean dollarsDone = ($locations[The Mer-Kin Outpost, The Wreck of the Edgar Fitzsimmons] contains zone)
+			&& item_amount($item[sand dollar]) >= 50 && !as_pearlMapsTried && as_pendingPearlMap() != $item[none];
+		if(zone == $location[none] || pearlDone || dollarsDone || (sincePick >= 10 && !pearlInProgress))
 		{
+			as_farmOpenPearlZones();
 			clear(as_farmChosen);	//re-choose gear profiles too: you may be stronger now
 			location next = as_pickFarmZone(turns < 0 ? my_adventures() : turns - (my_turncount() - startTurns));
 			if(next == $location[none])

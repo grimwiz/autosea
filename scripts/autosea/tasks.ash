@@ -1516,8 +1516,43 @@ boolean as_helmet()
 // opens a pearl a day, 11,037 Meat at autosell. grimwiz owns all four; autogrim none (user, 2026-12-01: "autogrim will
 // be doing a normal autosea, which i expect needs to buy the maps because they're not already bought"). A map whose
 // zone is already open (Grandpa's, by class) isn't bought. In the quest route it comes after Grandpa, once the Outpost
-// (and its clover drawer) is open. Tried once a session if the sand dollars can't be had.
+// (and its clover drawer) is open. Tried once a session if the buy fails; short of sand dollars, tried again as they come in.
 boolean as_pearlMapsTried = false;
+boolean as_pearlMapsWaiting = false;	//said once this session that the sand dollars are short
+
+string[item] AS_PEARL_MAPS = {
+	$item[map to Anemone Mine] : "mapToAnemoneMinePurchased",
+	$item[map to the Marinara Trench] : "mapToTheMarinaraTrenchPurchased",
+	$item[map to the Dive Bar] : "mapToTheDiveBarPurchased",
+	$item[map to Madness Reef] : "mapToMadnessReefPurchased"
+};
+location[item] AS_PEARL_MAP_ZONES = {
+	$item[map to Anemone Mine] : $location[Anemone Mine],
+	$item[map to the Marinara Trench] : $location[The Marinara Trench],
+	$item[map to the Dive Bar] : $location[The Dive Bar],
+	$item[map to Madness Reef] : $location[Madness Reef]
+};
+
+// the next pearl map to buy: not bought yet and its zone not already open
+item as_pendingPearlMap()
+{
+	foreach map, zone in AS_PEARL_MAP_ZONES
+	{
+		if(!get_property(AS_PEARL_MAPS[map]).to_boolean() && !can_adventure(zone))
+		{
+			return map;
+		}
+	}
+	return $item[none];
+}
+
+// A pearl map waits on sand dollars from drops (today's clovers spent): farming brings them once today's pearls are
+// done (user, 2026-12-18: "after pearls, it should be able to farm dollars"; as_farmLadder).
+boolean as_sandDollarsWanted()
+{
+	return !as_pearlMapsTried && get_property("bigBrotherRescued").to_boolean() && as_setting("farmPearls", "true").to_boolean()
+		&& as_pendingPearlMap() != $item[none] && item_amount($item[sand dollar]) < 50;
+}
 
 boolean as_pearlMaps()
 {
@@ -1525,39 +1560,28 @@ boolean as_pearlMaps()
 	{
 		return false;
 	}
-	location[item] zones = {
-		$item[map to Anemone Mine] : $location[Anemone Mine],
-		$item[map to the Marinara Trench] : $location[The Marinara Trench],
-		$item[map to the Dive Bar] : $location[The Dive Bar],
-		$item[map to Madness Reef] : $location[Madness Reef]
-	};
-	string[item] props = {
-		$item[map to Anemone Mine] : "mapToAnemoneMinePurchased",
-		$item[map to the Marinara Trench] : "mapToTheMarinaraTrenchPurchased",
-		$item[map to the Dive Bar] : "mapToTheDiveBarPurchased",
-		$item[map to Madness Reef] : "mapToMadnessReefPurchased"
-	};
-	foreach map, zone in zones
+	item map = as_pendingPearlMap();
+	if(map == $item[none])
 	{
-		if(get_property(props[map]).to_boolean() || can_adventure(zone))
-		{
-			continue;
-		}
-		//with the Outpost open, sand dollars come from drops and the Hermit's clovers (as_cloverSandDollars): when
-		//today's are spent the map waits for tomorrow's rather than buying sand dollars from the mall
-		as_cloverSandDollars(50);
-		if(item_amount($item[sand dollar]) < 50 && can_adventure($location[The Mer-Kin Outpost]))
-		{
-			as_info("Not enough sand dollars for the " + map + " today (" + item_amount($item[sand dollar]) + " of 50); waiting for more clovers and drops.");
-			as_pearlMapsTried = true;
-			return false;
-		}
-		if(as_buyFromBigBrother(map, 50) && get_property(props[map]).to_boolean())
-		{
-			return true;
-		}
 		as_pearlMapsTried = true;
 		return false;
+	}
+	//with the Outpost open, sand dollars come from drops and the Hermit's clovers (as_cloverSandDollars): when
+	//today's are spent the map waits for drops (farmed after the pearls) rather than buying sand dollars from the mall,
+	//and is bought as soon as there are 50
+	as_cloverSandDollars(50);
+	if(item_amount($item[sand dollar]) < 50 && can_adventure($location[The Mer-Kin Outpost]))
+	{
+		if(!as_pearlMapsWaiting)
+		{
+			as_info("Not enough sand dollars for the " + map + " yet (" + item_amount($item[sand dollar]) + " of 50); farming them after today's pearls.");
+		}
+		as_pearlMapsWaiting = true;
+		return false;
+	}
+	if(as_buyFromBigBrother(map, 50) && get_property(AS_PEARL_MAPS[map]).to_boolean())
+	{
+		return true;
 	}
 	as_pearlMapsTried = true;
 	return false;
