@@ -194,7 +194,7 @@ void as_questLoop()
 		as_info(blocked + " is too dangerous for now; farming " + turns + " turns to get stronger, then trying again.");
 		int before = my_turncount();
 		as_farm(turns);
-		clear(as_reportedZones);
+		clear(autokol_dangerSaid);
 		if(my_turncount() == before)
 		{
 			as_warn("Farming couldn't make progress either; stopping.");
@@ -209,20 +209,7 @@ void as_questLoop()
 // hand. No turn. KoLmafia records the emptying in lastEmptiedStorage.
 void as_emptyStorage()
 {
-	if(!can_interact())
-	{
-		return;		//Ronin or Hardcore: each pull counts
-	}
-	if(get_property("lastEmptiedStorage").to_int() != my_ascensions())
-	{
-		as_info("Out of Ronin, so emptying Hagnk's.");
-		cli_execute("pull all");
-	}
-	if(my_storage_meat() > 0)
-	{
-		as_info("Out of Ronin, so taking " + my_storage_meat() + " Meat out of Hagnk's.");
-		cli_execute("pull " + my_storage_meat() + " meat");
-	}
+	autokol_emptyStorage("autosea");
 }
 
 void main(string... args)

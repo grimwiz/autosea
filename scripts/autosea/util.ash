@@ -184,15 +184,9 @@ boolean as_familiarCanBreatheUnderwater()
 
 boolean as_haveAdventures()
 {
-	//overdrunk, every adventure is "Gutterbound" and the turn is lost: on 2026-12-17 autogrim at 22/19 bought 900 Meat
-	//of MP to heal and then lost turn 2593 that way (user: "yes" to stopping it)
-	if(my_inebriety() > inebriety_limit())
-	{
-		return false;
-	}
-	//without Fishy an underwater adventure costs 2
-	int cost = as_isFishy() ? 1 : 2;
-	return !as_turnLimitReached() && my_adventures() >= as_advReserve() + cost;
+	//never overdrunk (on 2026-12-17 autogrim at 22/19 bought 900 Meat of MP to heal and then lost turn 2593 as
+	//"Gutterbound"), and without Fishy an underwater adventure costs 2 (autokol_haveAdventures)
+	return !as_turnLimitReached() && autokol_haveAdventures(as_advReserve(), true);
 }
 
 // ---------------------------------------------------------------- defensive buffs
@@ -352,9 +346,8 @@ boolean as_recover()
 	return my_hp() > my_maxhp() * 0.5;
 }
 
-// Refuse zones where you'd likely be beaten up: KoLmafia's estimate of each monster's damage per hit
-// (with your current gear and buffs) times a typical fight length, against your maximum HP.
-boolean[location] as_reportedZones;
+// Refuse zones where you'd likely be beaten up: each monster's damage per round on average (its hit times the chance it
+// lands, with your current gear and buffs) times a typical fight length, against your maximum HP (autokol_zoneSafe).
 
 // the last zone the survival check refused, so the quest loop can farm to get stronger
 location as_lastUnsafeZone = $location[none];
@@ -397,7 +390,7 @@ boolean as_zoneSafeQuiet(location loc)
 	{
 		return true;
 	}
-	return !autokol_hitsTooHard(as_worstDamage(loc), as_setting("dangerRounds", "4").to_int(), 0.9);
+	return !autokol_tooDangerous(loc, $monster[none], as_setting("dangerRounds", "4").to_int(), 0.9, true, false);
 }
 
 boolean as_zoneIsSafe(location loc)
@@ -406,18 +399,9 @@ boolean as_zoneIsSafe(location loc)
 	{
 		return true;
 	}
-	int rounds = as_setting("dangerRounds", "4").to_int();
-	int worst = as_worstDamage(loc);
-	monster worstMonster = as_worstMonster;
 	as_lastUnsafeZone = loc;
-	if(!(as_reportedZones contains loc))
-	{
-		as_reportedZones[loc] = true;
-		as_warn("Skipping " + loc + ": " + worstMonster + " does about " + worst + " a round on average (hits of about "
-			+ expected_damage(worstMonster) + ", landing " + round(100 * autokol_monsterHitChance(worstMonster)) + "% of the time against your Moxie), and you have "
-			+ my_maxhp() + " HP. More Moxie, HP or damage reduction will open it up. (set autosea_ignoreDanger = true to go anyway)");
-	}
-	return false;
+	return autokol_zoneSafe("autosea", loc, $monster[none], as_setting("dangerRounds", "4").to_int(), 0.9, true, false,
+		"More Moxie, HP or damage reduction will open it up. (set autosea_ignoreDanger = true to go anyway)");
 }
 
 // ---------------------------------------------------------------- adventuring
