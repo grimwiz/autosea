@@ -32,6 +32,8 @@ autosea diet     eat and drink for more adventures, then stop (the diet is autok
 autosea bedtime  once the day's adventures are spent: a nightcap and rollover gear
 ```
 
+When a quest step can't get what it needs (no Meat for it, and no zone where it drops or a dolphin brings it), the quest waits on it and the remaining adventures are farmed as with `autosea farm`: pearls, sand dollars for a pearl map still to buy, then meat and stats. The same goes for any other hold-up short of the quest's end. There is always somewhere to go.
+
 How far the quest goes: `autosea farm` stops at the boot (Big Brother rescued; his shop sells the pearl zones' maps), and plain `autosea` at Mom, whose rescue is worth it for the levelling. Past that it carries on only for an item you don't own: your class's "of Hatred" piece (Yog-Urt) or the Pocket Square of Loathing (Dad Sea Monkee). Dad's Instant Karma alone isn't worth his turns: about 170 sea turns from Mom to Dad, about 0.06 Karma a turn against about 0.17 for ascending.
 
 You need to be level 11 (the Old Man won't talk to you before then), and the deeper zones expect a strong level-13+ character. Autosea equips underwater breathing for you and your familiar using KoLmafia's maximizer (`maximize sea`), so you need at least one way to breathe underwater (for example a fishbowl or a diving helmet).
@@ -235,9 +237,9 @@ Dolphins matter more than item drop for rare drops in deep zones. A dolphin stea
 
 **No turns where nothing can drop.** Each sea zone takes its pressure penalty off your item drop: 100% in the Outpost, 150% in the Library, 200% in the Trench. At a net −100% nothing drops at all. So whenever autosea adventures for a drop (collecting, the Mer-kin lockkey, or a Library scroll it couldn't buy), it first:
 
-1. dresses for item drop (`autosea_dropMaximize`, default `5 item`). The maximizer counts the zone's penalty and the Better Diver gear that offsets it;
+1. gets Better Diver gear you don't own (cheapest first, within `autosea_maxPrice` and the quest's Meat reserve; a diving muff is about 700) until what you own covers the zone's penalty, then dresses for item drop (`autosea_dropMaximize`, default `5 item`). Better Diver is scored in every sea zone's gear choice, worth as much as the item and meat terms it offsets, up to the zone's penalty: KoLmafia's maximizer doesn't count it on its own;
 2. if drops still come at under `autosea_dropFloor` (10) percent of their normal rate, works out what your own item drop buffs and Donho's Bubbly Ballad (Better Diver 20) would add, with the MP and song slots you have. If they would reach the floor, it casts the biggest first and only as many as it takes;
-3. if they wouldn't, it casts nothing, says so once and leaves that zone alone for the rest of the run, so neither MP nor turns are wasted.
+3. if they wouldn't, it casts nothing, says so once and leaves that zone alone for the rest of the run, so neither MP nor turns are wasted. The exception is collecting an item a dolphin can steal there: dolphins take missed drops at their base rate times the pressure, whatever your item drop, and the item is always whistled back, so the zone still brings it (sea lassos in the Coral Corral, about one in ten turns).
 
 `autosea collect 5 Mer-kin knucklebone` collects until you hold that many, counting your closet and Hagnk's.
 

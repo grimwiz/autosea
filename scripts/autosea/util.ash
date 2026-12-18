@@ -275,6 +275,30 @@ boolean as_buyScubaTank()
 	return available_amount(tank) > 0;
 }
 
+// Better Diver is scored in every sea zone's gear (user, 2026-12-18: "all sea zones should score better diver in
+// equipment choices"). Each point takes one off the zone's pressure penalty, which autosea counts against item and Meat
+// drop alike (as_zoneEstimate), so a point is worth the expression's item and meat weights together (1 if it has
+// neither), up to the penalty. KoLmafia's maximizer doesn't count it on its own: autogrim's aquamariner's ring stayed
+// off in the Coral Corral on 2026-12-18.
+string as_diveTerm(location loc, string expr)
+{
+	int penalty = to_int(0 - numeric_modifier("Loc:" + loc, "Item Drop Penalty"));
+	if(penalty <= 0 || expr.to_lower_case().contains_text("better diver"))
+	{
+		return "";
+	}
+	float weight = 0;
+	foreach i, term in split_string(expr.to_lower_case(), ",")
+	{
+		matcher m = create_matcher("^\\s*([0-9.]*)\\s*(item|meat)( drop)?\\s*$", term);
+		if(m.find())
+		{
+			weight += m.group(1) == "" ? 1 : m.group(1).to_float();
+		}
+	}
+	return to_string(max(1.0, weight), "%.1f") + " better diver " + penalty + " max";
+}
+
 boolean as_equipForSea(string extra)
 {
 	if(as_canBreatheUnderwater() && as_familiarCanBreatheUnderwater() && extra == "")
@@ -293,6 +317,11 @@ boolean as_equipForSea(string extra)
 	if(extra != "")
 	{
 		expr += ", " + extra;
+	}
+	string dive = as_diveTerm(my_location(), expr);	//callers set_location the zone first
+	if(dive != "")
+	{
+		expr += ", " + dive;
 	}
 	as_debug("maximize " + expr);
 	maximize(expr, false);

@@ -44,7 +44,7 @@ boolean as_runOneTask()
 			as_debug("task " + name + " acted");
 			return true;
 		}
-		if(as_stopReason != "")
+		if(as_stopReason != "" || as_questHeldBy != "")
 		{
 			return false;	//a quest step can't get what it needs: stop rather than carry on around it
 		}
@@ -91,6 +91,10 @@ void as_run()
 // why the quest stopped where it did, for the line that says what happens next
 string as_questEndText(string dadNeeds)
 {
+	if(as_questHeldBy != "")
+	{
+		return "The quest is waiting on " + as_questHeldBy;
+	}
 	if(dadNeeds != "")
 	{
 		return "Dad Sea Monkee is next but needs " + dadNeeds;
@@ -114,6 +118,13 @@ string as_questEndText(string dadNeeds)
 	return "The quest is as far as " + as_questStopName() + ", and nothing past it is needed (the Hatred piece and the Pocket Square of Loathing are owned)";
 }
 
+// the quest stopped short of where it goes (as_questEndText's held-up cases), not done or at its stop
+boolean as_questHeld(string dadNeeds)
+{
+	return as_questHeldBy != "" || dadNeeds != "" || (as_dadBlocked && !as_dadDone()) || as_lastUnsafeZone != $location[none]
+		|| (as_questItemWanted() && !as_questToStopOnly);
+}
+
 // "string..." so KoLmafia doesn't prompt for arguments when run from the Scripts menu
 // Run the quest; if it stops because the next zone is too dangerous, farm for a while (stats grow,
 // especially with Mom's Cereal Killer) and try again, until adventures run low or farming can't progress.
@@ -122,6 +133,7 @@ void as_questLoop()
 	while(true)
 	{
 		as_lastUnsafeZone = $location[none];
+		as_questHeldBy = "";
 		as_waitTurns = 0;
 		as_meatShort = false;
 		as_inQuest = true;
@@ -380,10 +392,13 @@ void main(string... args)
 					}
 					//Dad out of reach for now, or the quest done: stop, like autoscend, unless "autosea farm" was given;
 					//then the turns left after questing go to farming (user, 2026-11-20)
-					else if(farmAfterQuest)
+					//held up short of the quest's end: there is always somewhere to go (user, 2026-12-18), so the turns go
+					//to farming as with "autosea farm": pearls, sand dollars for a map, then meat and stats
+					else if(farmAfterQuest || as_questHeld(dadNeeds))
 					{
 						as_info(as_questEndText(dadNeeds) + (pearlsOnly ? "; farming today's pearls (autosea farm pearls)."
-							: "; farming pearls, meat and stats with the remaining adventures (autosea farm)."));
+							: farmAfterQuest ? "; farming pearls, meat and stats with the remaining adventures (autosea farm)."
+							: "; farming the remaining adventures meanwhile (pearls, sand dollars for a map, then meat and stats)."));
 						as_farmPearlsOnly = pearlsOnly;
 						as_farm(-1);
 						as_farmPearlsOnly = false;

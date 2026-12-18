@@ -602,8 +602,10 @@ boolean as_acquire(int qty, item it)
 // practice once spent 196 turns with no lasso to throw). Not getting it has three ordinary causes, each handled
 // as usual: out of adventures (carry on tomorrow), the collecting zone too dangerous for now (the quest loop farms
 // to get stronger and tries again), and bad luck (keep collecting: the usual cap is for deciding whether to buy).
-// Anything else means no way to get it is left, which should never happen: stop and say so.
+// Anything else means no way to get it is left for now: the quest waits on it (as_questHeldBy) and the turns go to
+// farming (pearls, sand dollars for a map, then meat and stats).
 string as_stopReason;
+string as_questHeldBy = "";	//the item a quest step couldn't get: the quest waits, the turns go to farming
 
 boolean as_needWaits(item it, string why)
 {
@@ -650,9 +652,10 @@ boolean as_need(int qty, item it, string why)
 			return false;
 		}
 	}
-	as_stopReason = "No way left to get " + qty + " " + it + " (have " + item_amount(it) + ") for " + why
-		+ ". That shouldn't happen: it's an autosea bug or a state it doesn't understand, so stopping. The messages above say what was tried.";
-	as_warn(as_stopReason);
+	//there is always somewhere to go (user, 2026-12-18): the quest waits on it, and the turns go to farming
+	as_questHeldBy = qty + " " + it + " (have " + item_amount(it) + ") for " + why;
+	as_warn("No way to get " + as_questHeldBy + " now; the messages above say what was tried. The quest waits on it,"
+		+ " and the turns go to farming.");
 	return false;
 }
 
@@ -1223,10 +1226,94 @@ boolean as_dropBuffs(location loc, float least)
 	return true;
 }
 
+// A dolphin steals a missed drop of it here at its base rate times the zone's pressure, whatever the item drop, and the
+// item being collected is always whistled back (as_chaseDolphin). So under pressure the dolphins bring it even when
+// drops come at 0%: 150 sea lassos were stolen in the Coral Corral in grimwiz's logs, about one in ten turns (user,
+// 2026-12-18: "collecting from dolphins matters, they get things that are blocked by diving"; that day autogrim
+// stopped the quest for want of a lasso, the Corral refused at 0% drops).
+boolean as_dolphinBrings(location loc, item it)
+{
+	if(it == $item[none] || !as_setting("chaseDolphins", "true").to_boolean()
+		|| numeric_modifier("Loc:" + loc, "Item Drop Penalty") >= 0)
+	{
+		return false;
+	}
+	foreach m, w in as_zoneMonsters(loc)
+	{
+		foreach i, d in item_drops_array(m)
+		{
+			if(d.drop == it && d.rate > 0 && !d.type.contains_text("f") && as_dropApplies(d.drop, d.type, loc))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// Dive gear has to be in place before adventuring for drops under pressure (user, 2026-12-18: "collecting dive gear is
+// necessary and needs to be in place for farming items"). Gets the Better Diver equipment you don't have, cheapest
+// first, until what you own covers the zone's penalty, through as_acquire (autosea_maxPrice, and the quest's Meat
+// reserve). Once a session for each zone. The diving muff is about 700 in the mall.
+boolean[location] as_diveGearChecked;
+
+void as_getDiveGear(location loc)
+{
+	int penalty = to_int(0 - numeric_modifier("Loc:" + loc, "Item Drop Penalty"));
+	if(penalty <= 0 || (as_diveGearChecked contains loc))
+	{
+		return;
+	}
+	as_diveGearChecked[loc] = true;
+	float owned = 0;
+	int[item] price;
+	foreach it in $items[]
+	{
+		float diver = numeric_modifier(it, "Better Diver");
+		if(diver <= 0 || it.to_slot() == $slot[none] || it.to_slot() == $slot[familiar] || !can_equip(it) || !is_unrestricted(it))
+		{
+			continue;
+		}
+		if(available_amount(it) > 0)
+		{
+			owned += diver;
+		}
+		else if(is_tradeable(it) && mall_price(it) > 0)
+		{
+			price[it] = mall_price(it);
+		}
+	}
+	item[int] buy;
+	foreach it in price
+	{
+		buy[count(buy)] = it;
+	}
+	sort buy by price[value];
+	foreach i, it in buy
+	{
+		if(owned >= penalty)
+		{
+			break;
+		}
+		if(as_acquire(1, it))
+		{
+			as_info("Got a " + it + " (Better Diver " + to_int(numeric_modifier(it, "Better Diver")) + ") for drops under the "
+				+ penalty + "% pressure in " + loc + ".");
+			owned += numeric_modifier(it, "Better Diver");
+		}
+	}
+}
+
 // Call with the drop gear on. False (said once) if drops come too rarely here even with your buffs.
 boolean as_dropReady(location loc)
 {
 	float least = as_setting("dropFloor", "10").to_float();
+	if(as_collecting && as_dropRate(loc) < least && as_dolphinBrings(loc, as_collectItem))
+	{
+		as_debug("drops in " + loc + " come at " + to_int(as_dropRate(loc)) + "% of normal, but the dolphins bring " + as_collectItem);
+		as_dropCheckedAt[loc] = my_turncount();
+		return true;
+	}
 	if(as_dropRate(loc) < least)
 	{
 		as_dropBuffs(loc, least);
@@ -1266,6 +1353,7 @@ boolean as_seaAdvOnce(location loc, string extraMaximize, string filter)
 		{
 			extraMaximize += (extraMaximize == "" ? "" : ", ") + as_setting("dropMaximize", "5 item");
 		}
+		as_getDiveGear(loc);
 		//checked on arriving and every 10 turns after, as buffs run out
 		if(!(as_dropCheckedAt contains loc) || my_turncount() - as_dropCheckedAt[loc] >= 10)
 		{
