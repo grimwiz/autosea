@@ -588,11 +588,16 @@ boolean as_acquire(int qty, item it)
 			+ as_questMeatReserve() + " Meat for food and Fishy (autosea_questMeatReserve); not buying.");
 		return as_acquireAnyway(qty, it);
 	}
+	if(autokol_buyFailed contains it)
+	{
+		return as_acquireAnyway(qty, it);	//failed earlier this session: said then (autokol_buyFailed)
+	}
 	as_info("Buying " + missing + " " + it + " (about " + price + " each).");
 	int bought = buy(missing, it, as_maxPrice());
 	if(item_amount(it) < qty)
 	{
-		as_warn("Couldn't buy " + it + " (bought " + bought + "). Check the CLI for KoLmafia's reason.");
+		autokol_buyFailed[it] = true;
+		as_warn("Couldn't buy " + it + " (bought " + bought + "); not trying again this session. Check the CLI for KoLmafia's reason.");
 		return as_acquireAnyway(qty, it);
 	}
 	return true;

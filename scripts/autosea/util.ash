@@ -723,6 +723,7 @@ boolean[item] as_zoneDrops(location loc)
 	return drops;
 }
 
+boolean[location] as_warningAcknowledged;	//zones whose stat warning was acknowledged after an adventure failed on it
 location as_dolphinZone;	//set when a dolphin steals an item, to the zone it was stolen in
 
 // one adventure in a sea zone. Returns false (and says why) if it could not adventure.
@@ -822,7 +823,16 @@ boolean as_adv(location loc, string extraMaximize, string filter)
 		visit_url("adventure.php?action=ignorewarning&whichzone=" + loc.id);
 	}
 	autokol_hoverboardCount();
-	if(adv1(loc, -1, filter))
+	boolean ok = adv1(loc, -1, filter);
+	if(!ok && as_progressMarker() == before && !(as_warningAcknowledged contains loc))
+	{
+		//KoL shows the warning by its own rule: on 2026-12-18 Madness Reef, which has no recommended stat in KoLmafia's
+		//data, showed it to autogrim, and the day ended with 4 adventures unspent. Acknowledge it once and try again.
+		as_warningAcknowledged[loc] = true;
+		visit_url("adventure.php?action=ignorewarning&whichzone=" + loc.id);
+		ok = adv1(loc, -1, filter);
+	}
+	if(ok)
 	{
 		if(my_turncount() > turnsBefore)
 		{
