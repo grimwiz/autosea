@@ -380,7 +380,8 @@ int as_questMeatReserve()
 // turns the quest must wait (e.g. Deep-Tainted Mind before a dreadscroll re-read); the quest loop farms them
 int as_waitTurns = 0;
 
-// the hardest-hitting monster in the zone and its expected damage per round, with current gear and buffs
+// the hardest-hitting monster in the zone and its damage per round on average (its hit times the chance it lands against
+// your Moxie, autokol_expectedHit), with current gear and buffs
 monster as_worstMonster;
 int as_worstDamage(location loc)
 {
@@ -412,7 +413,8 @@ boolean as_zoneIsSafe(location loc)
 	if(!(as_reportedZones contains loc))
 	{
 		as_reportedZones[loc] = true;
-		as_warn("Skipping " + loc + ": " + worstMonster + " can hit you for about " + worst + " a round, and you have "
+		as_warn("Skipping " + loc + ": " + worstMonster + " does about " + worst + " a round on average (hits of about "
+			+ expected_damage(worstMonster) + ", landing " + round(100 * autokol_monsterHitChance(worstMonster)) + "% of the time against your Moxie), and you have "
 			+ my_maxhp() + " HP. More Moxie, HP or damage reduction will open it up. (set autosea_ignoreDanger = true to go anyway)");
 	}
 	return false;

@@ -56,7 +56,7 @@ Change these with `set autosea_<name> = <value>`.
 | `autosea_buffbotOde` | `true` | Without The Ode to Booze, ask a buffbot for it before drinking (only out of Ronin and Hardcore, when KoL lets other players buff you). If none answers, it drinks without Ode for the rest of the day |
 | `autosea_useSpleen` | `true` | Chew a spleen item for Fishy (fish sauce, sea jelly, fishy paste) |
 | `autosea_jellySpleen` | `true` | Keep spleen free for the sea jelly the day's sea adventures need. The other auto scripts run the shared diet with Fishy off, so they keep none |
-| `autosea_dangerRounds` | 4 | Skip a zone when its hardest monster's expected damage per round, times this many rounds, would take 90% of your maximum HP |
+| `autosea_dangerRounds` | 4 | Skip a zone when its hardest monster's damage per round on average (its hit times the chance it lands against your Moxie, KoL's hit formula), times this many rounds, would take 90% of your maximum HP |
 | `autosea_ignoreDanger` | `false` | Enter zones even when that check says you'd likely be beaten up |
 | `autosea_skatePark` / `autosea_sushiMat` | `true` | Do these optional steps |
 | `autosea_helmet` | `true` | Make an aerated diving helmet only if you have no other breathing hat (a Mer-kin mask is just as good). It crafts the rusty diving helmet if you hold all the parts, otherwise buys the cheaper of the helmet or the missing parts. `force` makes one anyway (for example to trade it to Grandma); `false` never does |
