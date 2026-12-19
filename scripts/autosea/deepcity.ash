@@ -1189,7 +1189,7 @@ item as_colosseumWeapon(int won)
 }
 
 // each special move is announced by a bold word, and one weapon skill answers it (wiki: Mer-kin Colosseum). The skills
-// unlock with underwater critical hits wielding that weapon (5, 10 and 15).
+// unlock with underwater critical hits wielding that weapon (5, 10 and 15; as_gladiatorTrainee, tasks.ash).
 string[string] AS_COLOSSEUM_COUNTERS = {
 	"gain": "Net Gain", "loss": "Net Loss", "neutrality": "Net Neutrality",
 	"sling": "Blade Sling", "rolls": "Blade Roller", "runner": "Blade Runner",
@@ -1211,8 +1211,11 @@ string as_colosseumFilter(int round, monster enemy, string text)
 		{
 			continue;
 		}
+		//skills 7085-7093 run dodgeball, dragnet, switchblade, three each in the order they're learned
 		skill sk = name.to_skill();
-		if(have_skill(sk) || page.contains_text("value=\"" + sk.to_int() + "\""))
+		int n = sk.to_int() - 7085;
+		item w = n < 3 ? $item[Mer-kin dodgeball] : (n < 6 ? $item[Mer-kin dragnet] : $item[Mer-kin switchblade]);
+		if(have_equipped(w) && as_gladiatorMoves(w) > n % 3)
 		{
 			return "skill " + sk;
 		}
@@ -1233,7 +1236,8 @@ string as_colosseumFilter(int round, monster enemy, string text)
 			}
 		}
 	}
-	return "";
+	//the ordinary gladiators just get hit, with the weapon that counters them (user, 2026-12-19)
+	return "attack";
 }
 
 boolean as_colosseum()
@@ -1242,6 +1246,10 @@ boolean as_colosseum()
 	{
 		return false;
 	}
+	if(!as_gladiatorTrained())
+	{
+		return false;	//pearl farming trains the weapons; Status shows the moves learned
+	}
 	int won = get_property("lastColosseumRoundWon").to_int();
 	monster next = as_colosseumMonster(won);
 	item weapon = as_colosseumWeapon(won);
@@ -1249,7 +1257,7 @@ boolean as_colosseum()
 	boolean wield = available_amount(weapon) > 0 && can_equip(weapon);
 	if(wield)
 	{
-		gear += ", +equip " + weapon;
+		gear += ", +equip " + weapon + ", " + (weapon_type(weapon) == $stat[Moxie] ? "moxie" : "muscle");	//its attack stat
 	}
 	as_info("Mer-kin Colosseum: round " + (won + 1) + " of 15, against a " + next + (wield ? ", wielding the " + weapon : "") + ".");
 	//the danger check judges the gladiator that comes next, not the champions still rounds away
@@ -1325,20 +1333,9 @@ float as_shubLands;
 int as_shubHit(float def)
 {
 	item w = equipped_item($slot[weapon]);
-	float attack;
-	float roll;
-	if(w == $item[none])
-	{
-		attack = floor(my_buffedstat($stat[Muscle]) * 0.25);
-		roll = 1;
-	}
-	else
-	{
-		attack = weapon_type(w) == $stat[Moxie] ? floor(my_buffedstat($stat[Moxie]) * 0.75) : my_buffedstat($stat[Muscle]);
-		roll = max(1.0, get_power(w) * 0.15);
-	}
-	float spread = 5 + floor(max(def - 200, 0.0) / 20);
-	as_shubLands = min(1.0, max(0.0, (attack - def + spread) / (2 * spread + 1)));
+	float attack = as_attackPower();
+	float roll = w == $item[none] ? 1 : max(1.0, get_power(w) * 0.15);
+	as_shubLands = as_landChance(def);
 	float z = (max(0.0, attack - def) + roll + numeric_modifier("Weapon Damage")) * (1 + numeric_modifier("Weapon Damage Percent") / 100);
 	if(z > 500)
 	{

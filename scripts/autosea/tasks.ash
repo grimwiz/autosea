@@ -798,6 +798,101 @@ boolean as_wantGladiator()
 // and the three weapons whose skills counter the Colosseum's special moves
 boolean[item] AS_GYM_ITEMS = $items[Mer-kin headguard, Mer-kin thighguard, Mer-kin dragnet, Mer-kin switchblade, Mer-kin dodgeball];
 
+// ---------------------------------------------------------------- gladiator training
+// Each gladiator weapon's three moves come with its 5th, 10th and 15th underwater critical hit (wiki: Mer-kin dodgeball),
+// and KoLmafia counts the moves learned. User, 2026-12-19: "all classes must train, and use the correct weapon and melee
+// attacks". So on the Gladiator route every underwater fight with no plan of its own (pearl farming included) wields the
+// least-trained weapon and attacks with it (as_adv, util.ash), and the Colosseum waits until all nine moves are known.
+string as_gladiatorMovesProp(item weapon)
+{
+	switch(weapon)
+	{
+		case $item[Mer-kin dodgeball]: return "gladiatorBallMovesKnown";
+		case $item[Mer-kin dragnet]: return "gladiatorNetMovesKnown";
+		case $item[Mer-kin switchblade]: return "gladiatorBladeMovesKnown";
+	}
+	return "";
+}
+
+int as_gladiatorMoves(item weapon)
+{
+	return get_property(as_gladiatorMovesProp(weapon)).to_int();
+}
+
+boolean as_gladiatorTrained()
+{
+	foreach w in AS_GLADIATOR_WEAPONS
+	{
+		if(as_gladiatorMoves(w) < 3)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+// the weapon to train next: the held one with the fewest moves learned
+item as_gladiatorTrainee()
+{
+	if(as_deepcityPath() != "gladiator" || get_property("isMerkinGladiatorChampion").to_boolean())
+	{
+		return $item[none];
+	}
+	item best = $item[none];
+	foreach w in AS_GLADIATOR_WEAPONS
+	{
+		if(as_gladiatorMoves(w) < 3 && available_amount(w) > 0 && can_equip(w)
+			&& (best == $item[none] || as_gladiatorMoves(w) < as_gladiatorMoves(best)))
+		{
+			best = w;
+		}
+	}
+	return best;
+}
+
+// a plain attack's power with the wielded weapon, and the chance it lands against Defense `def` (wiki: Weapon Damage, Hit
+// Chance: ranged weapons attack with 75% of Moxie, bare hands with a quarter of Muscle; the spread grows with Defense over 200)
+float as_attackPower()
+{
+	item w = equipped_item($slot[weapon]);
+	if(w == $item[none])
+	{
+		return floor(my_buffedstat($stat[Muscle]) * 0.25);
+	}
+	return weapon_type(w) == $stat[Moxie] ? floor(my_buffedstat($stat[Moxie]) * 0.75) : my_buffedstat($stat[Muscle]);
+}
+
+float as_landChance(float def)
+{
+	float spread = 5 + floor(max(def - 200, 0.0) / 20);
+	return min(1.0, max(0.0, (as_attackPower() - def + spread) / (2 * spread + 1)));
+}
+
+// attack with the training weapon while the attack can land and HP still covers the rounds your own combat settings need
+// to finish the fight (autosea_dangerRounds hits from the zone's hardest hitter); a round 20 cut leaves those rounds too
+int as_trainSafeHp;
+
+string as_trainFilter(int round, monster enemy, string text)
+{
+	if(as_trainInner != "")
+	{
+		string inner = call string as_trainInner(round, enemy, text);
+		if(inner != "")
+		{
+			return inner;
+		}
+	}
+	if(round <= 1)
+	{
+		as_trainSafeHp = as_setting("dangerRounds", "4").to_int() * as_worstDamage(my_location());
+	}
+	if(round < 20 && my_hp() > as_trainSafeHp && as_landChance(monster_defense(enemy)) > 0)
+	{
+		return "attack";
+	}
+	return "";
+}
+
 boolean[item] AS_DAD_OUTFIT = $items[Goggles of Loathing, Stick-Knife of Loathing, Scepter of Loathing, Jeans of Loathing,
 	Treads of Loathing, Belt of Loathing];
 
@@ -2283,7 +2378,7 @@ boolean as_questItemWanted()
 string as_stateSignature()
 {
 	string sig = my_adventures() + "|" + my_fullness() + "|" + my_inebriety() + "|" + my_spleen_use() + "|";
-	foreach prop in $strings[questS01OldGuy, questS02Monkees, bigBrotherRescued, dampOldBootPurchased, hasSushiMat, mapToTheSkateParkPurchased, skateParkStatus, momSeaMonkeeProgress, intenseCurrents, corralUnlocked, seahorseName, lassoTrainingCount, merkinVocabularyMastery, merkinElementaryTeacherUnlock, dreadScroll1, dreadScroll2, dreadScroll3, dreadScroll4, dreadScroll5, dreadScroll6, dreadScroll7, dreadScroll8, merkinCatalogChoices, merkinQuestPath, isMerkinHighPriest, yogUrtDefeated, dreadScrollGuesses, lastColosseumRoundWon, isMerkinGladiatorChampion, shubJigguwattDefeated]
+	foreach prop in $strings[questS01OldGuy, questS02Monkees, bigBrotherRescued, dampOldBootPurchased, hasSushiMat, mapToTheSkateParkPurchased, skateParkStatus, momSeaMonkeeProgress, intenseCurrents, corralUnlocked, seahorseName, lassoTrainingCount, merkinVocabularyMastery, merkinElementaryTeacherUnlock, dreadScroll1, dreadScroll2, dreadScroll3, dreadScroll4, dreadScroll5, dreadScroll6, dreadScroll7, dreadScroll8, merkinCatalogChoices, merkinQuestPath, isMerkinHighPriest, yogUrtDefeated, dreadScrollGuesses, lastColosseumRoundWon, isMerkinGladiatorChampion, shubJigguwattDefeated, gladiatorBallMovesKnown, gladiatorNetMovesKnown, gladiatorBladeMovesKnown]
 	{
 		sig += get_property(prop) + "|";
 	}
@@ -2467,6 +2562,12 @@ void as_printStatus()
 			}
 			line("Gymnasium locker" + (missing == "" ? "" : " (missing " + missing + ")"), missing == "");
 			line("Gladiatorial Gear", have_outfit("Mer-kin Gladiatorial Gear"));
+			string moves = "";
+			foreach w in AS_GLADIATOR_WEAPONS
+			{
+				moves += (moves == "" ? "" : ", ") + w.to_string().replace_string("Mer-kin ", "") + " " + as_gladiatorMoves(w) + "/3";
+			}
+			line("Gladiator moves (" + moves + ", from underwater critical hits)", as_gladiatorTrained());
 			line("Colosseum (" + get_property("lastColosseumRoundWon") + "/15 rounds won)", get_property("isMerkinGladiatorChampion").to_boolean());
 			line("Shub-Jigguwatt (" + as_violenceItem() + ")", get_property("shubJigguwattDefeated").to_boolean() || available_amount(as_violenceItem()) > 0);
 		}
