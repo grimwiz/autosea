@@ -200,14 +200,20 @@ boolean as_worthBuff(int costPerTurn, location loc)
 	return false;
 }
 
-// maximizer terms that push the zone's element resistance up to the useful cap
+// maximizer terms that push the zone's element resistance up to the useful cap, weighted by what a point is worth a turn:
+// each 3 points add a sixtieth of a pearl to every fight (clamp(floor(resistance / 3), 1, 6)), so a point is worth
+// pearl value / 180 Meat a fight, in the same Meat-a-turn units as the drop terms (as_dropTerms). User, 2026-12-19: "the
+// farming gear getting pearls should value resist, it changes how many turns to acquire": at the old weight of 10,
+// autogrim farmed pearls at 7 resistance (30 fights a pearl) wearing a nurse's hat while holding an orange peel hat and
+// a shark jumper (+3 all each).
 string as_pearlGear(location loc)
 {
 	if(!as_pearlAvailable(loc))
 	{
 		return "";
 	}
-	return "10 " + as_pearlElement(loc).to_string() + " resistance " + as_pearlTarget() + " max";
+	float weight = max(10.0, as_pearlValue() / 180.0);
+	return to_string(weight, "%.0f") + " " + as_pearlElement(loc).to_string() + " resistance " + as_pearlTarget() + " max";
 }
 
 // top up resistance with potions that use no stomach, liver or spleen: owned ones first, then cheap mall ones

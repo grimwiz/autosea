@@ -184,6 +184,11 @@ string as_farmProfile(int i, location loc)
 		case 1: gear = as_dropTerms(loc, stats ? 0.15 : 0.5) + ", exp, 1 hp, 3 dr"; break;
 		default: gear = as_defensiveTerms() + ", 0.5 exp"; break;
 	}
+	//profiles 3-5: the defensive gear with the pearl's resistance capped lower (15, 12, 9: each 3 points is a sixtieth of
+	//a pearl a fight), so the most resistance that still leaves the zone safe is found; resistance gear often has no HP
+	//(autogrim, 2026-12-19: 1,208 HP in defensive gear, 243-363 at 18 resistance). Profile 6: the low weight of before.
+	int pearlCap = i == 3 ? 15 : i == 4 ? 12 : i == 5 ? 9 : as_pearlTarget();
+	boolean lowPearl = i >= 6;
 	if(gear.starts_with(", "))
 	{
 		gear = gear.substring(2);
@@ -197,7 +202,12 @@ string as_farmProfile(int i, location loc)
 	}
 	if(as_pearlAvailable(loc))
 	{
-		gear += ", " + as_pearlGear(loc);	//pearls are worth more than anything else here
+		string pearl = as_pearlGear(loc).replace_string(" resistance " + as_pearlTarget() + " max", " resistance " + min(pearlCap, as_pearlTarget()) + " max");
+		if(lowPearl)
+		{
+			pearl = "10 " + as_pearlElement(loc).to_string() + " resistance " + as_pearlTarget() + " max";
+		}
+		gear += ", " + pearl;
 	}
 	return gear;
 }
@@ -220,7 +230,7 @@ boolean as_farmEquipFor(location loc)
 	else
 	{
 		ok = false;
-		for i from 0 to 2
+		for i from 0 to 6
 		{
 			string gear = as_farmProfile(i, loc);
 			if(!as_equipForSea(gear))
