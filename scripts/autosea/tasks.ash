@@ -66,10 +66,12 @@ boolean as_buyingAllowed()
 	return can_interact() && as_setting("buy", "true").to_boolean();
 }
 
+int as_maxPriceOverride = 0;	//the Colosseum's fight budget, while it buys boosts within it (deepcity.ash)
+
 int as_maxPrice()
 {
 	//most autosea will pay for one item from the mall
-	return as_setting("maxPrice", "25000").to_int();
+	return max(as_maxPriceOverride, as_setting("maxPrice", "25000").to_int());
 }
 
 // get qty of it into inventory without buying: from the closet, then from Hagnk's and your own mall store (when
@@ -851,25 +853,95 @@ item as_gladiatorTrainee()
 }
 
 // a plain attack's power with the wielded weapon, and the chance it lands against Defense `def` (wiki: Weapon Damage, Hit
-// Chance: ranged weapons attack with 75% of Moxie, bare hands with a quarter of Muscle; the spread grows with Defense over 200)
-float as_attackPower()
+// Chance: ranged weapons attack with 75% of Moxie, bare hands with a quarter of Muscle; the spread grows with Defense over 200).
+// `extra` is attack-stat points not yet worn (boosts being priced, as_boostOffers).
+float as_attackPower(float extra)
 {
 	item w = equipped_item($slot[weapon]);
 	if(w == $item[none])
 	{
-		return floor(my_buffedstat($stat[Muscle]) * 0.25);
+		return floor((my_buffedstat($stat[Muscle]) + extra) * 0.25);
 	}
-	return weapon_type(w) == $stat[Moxie] ? floor(my_buffedstat($stat[Moxie]) * 0.75) : my_buffedstat($stat[Muscle]);
+	return weapon_type(w) == $stat[Moxie] ? floor((my_buffedstat($stat[Moxie]) + extra) * 0.75) : my_buffedstat($stat[Muscle]) + extra;
+}
+
+float as_attackPower()
+{
+	return as_attackPower(0);
+}
+
+float as_landChanceAt(float power, float def)
+{
+	float spread = 5 + floor(max(def - 200, 0.0) / 20);
+	return min(1.0, max(0.0, (power - def + spread) / (2 * spread + 1)));
 }
 
 float as_landChance(float def)
 {
-	float spread = 5 + floor(max(def - 200, 0.0) / 20);
-	return min(1.0, max(0.0, (as_attackPower() - def + spread) / (2 * spread + 1)));
+	return as_landChanceAt(as_attackPower(), def);
 }
 
-// attack with the training weapon while the attack can land and HP still covers the rounds your own combat settings need
-// to finish the fight (autosea_dangerRounds hits from the zone's hardest hitter); a round 20 cut leaves those rounds too
+// a landed hit's damage with attack `power` against Defense `def` (wiki: Weapon Damage; the damage roll averages 15% of
+// the weapon's power), before any monster's own cap
+float as_attackDamage(float power, float def)
+{
+	item w = equipped_item($slot[weapon]);
+	float roll = w == $item[none] ? 1 : max(1.0, get_power(w) * 0.15);
+	return (max(0.0, power - def) + roll + numeric_modifier("Weapon Damage")) * (1 + numeric_modifier("Weapon Damage Percent") / 100);
+}
+
+// ---------------------------------------------------------------- Curse of Weaksauce
+// From the round it's cast the monster loses 3% of its starting Attack from both Attack and Defense every round, and
+// Defense keeps falling below 0 (wiki: Curse of Weaksauce). User, 2026-12-19: "starting a fight with a debuff curse of
+// weaksauce means their stats drop until you can hit reliably - you just need to survive until then and not run out of
+// attacks". The fight's starting stats are read on its first filter call; the Defense used is the lower of KoLmafia's and
+// the curse's, so a delevel KoLmafia tracks isn't counted twice.
+int as_weaksauceRound;
+float as_fightAtk0;
+float as_fightDef0;
+
+void as_fightReset()
+{
+	as_weaksauceRound = 0;
+	as_fightAtk0 = -1;
+	as_fightDef0 = -1;
+}
+
+float as_estDefense(monster enemy, int round)
+{
+	if(as_fightAtk0 < 0)
+	{
+		as_fightAtk0 = monster_attack(enemy);
+		as_fightDef0 = monster_defense(enemy);
+	}
+	float def = monster_defense(enemy);
+	if(as_weaksauceRound > 0)
+	{
+		def = min(def, as_fightDef0 - 0.03 * as_fightAtk0 * (round - as_weaksauceRound));
+	}
+	return def;
+}
+
+// cast the curse once, when attacks don't land every time yet and it would make them land by round `byRound`
+string as_weaksauce(int round, monster enemy, int byRound)
+{
+	skill ws = $skill[Curse of Weaksauce];
+	if(as_weaksauceRound > 0 || !have_skill(ws) || my_mp() < mp_cost(ws))
+	{
+		return "";
+	}
+	float def = as_estDefense(enemy, round);
+	if(as_landChance(def) >= 1 || as_landChanceAt(as_attackPower(), def - 0.03 * as_fightAtk0 * (byRound - round)) <= 0)
+	{
+		return "";
+	}
+	as_weaksauceRound = round;
+	return "skill " + ws;
+}
+
+// attack with the training weapon while HP still covers the rounds your own combat settings need to finish the fight
+// (autosea_dangerRounds hits from the zone's hardest hitter), and while the attack lands or the curse will make it land
+// before round 20 (the misses meanwhile are the wait); a round 20 cut leaves those rounds too
 int as_trainSafeHp;
 
 string as_trainFilter(int round, monster enemy, string text)
@@ -886,11 +958,80 @@ string as_trainFilter(int round, monster enemy, string text)
 	{
 		as_trainSafeHp = as_setting("dangerRounds", "4").to_int() * as_worstDamage(my_location());
 	}
-	if(round < 20 && my_hp() > as_trainSafeHp && as_landChance(monster_defense(enemy)) > 0)
+	if(round >= 20 || my_hp() <= as_trainSafeHp)
+	{
+		return "";
+	}
+	string curse = as_weaksauce(round, enemy, 19);
+	if(curse != "")
+	{
+		return curse;
+	}
+	if(as_landChance(as_estDefense(enemy, round)) > 0 || (as_weaksauceRound > 0 && as_landChance(as_estDefense(enemy, 19)) > 0))
 	{
 		return "attack";
 	}
 	return "";
+}
+
+// ---------------------------------------------------------------- boosts that close a fight plan's gap
+// The maximizer's suggestions for `expr`: skills you know, items you hold, and potions from the mall up to `maxEach`,
+// never stomach, liver or spleen. Each costs its mall price when it must be bought, nothing when known or held. Sorted
+// cheapest per point first (user, 2026-12-19: "cheapest per point first with a doubling total budget"), so callers buy
+// only the cheapest that close their gap.
+record as_boost
+{
+	string command;
+	skill sk;
+	item it;
+	float score;
+	int cost;
+};
+
+as_boost[int] as_boostOffers(string expr, int maxEach)
+{
+	as_boost[int] list;
+	foreach i, entry in maximize(expr, maxEach, 1, true, false)
+	{
+		//stomach, liver and spleen also hide behind "acquire 1 x; chew 1 x" (moomy dust on autogrim, 2026-12-19)
+		string cmd = " " + entry.command.to_lower_case().replace_string(";", " ");
+		if(entry.score <= 0 || entry.command == "" || entry.command.index_of("uneffect") == 0
+			|| cmd.contains_text(" eat ") || cmd.contains_text(" drink ") || cmd.contains_text(" chew ")
+			|| entry.display.index_of("<font color=gray>") != -1 || !autokol_boostCommandOk(entry.command))
+		{
+			continue;
+		}
+		boolean ownSkill = entry.skill != $skill[none] && have_skill(entry.skill) && autokol_skillFitsLimits(entry.skill);
+		boolean potion = entry.skill == $skill[none] && entry.item != $item[none] && entry.effect != $effect[none];
+		int cost = 0;
+		if(potion && item_amount(entry.item) == 0)
+		{
+			cost = mall_price(entry.item);
+			if(cost <= 0 || cost > maxEach)
+			{
+				continue;
+			}
+		}
+		if(!ownSkill && !potion)
+		{
+			continue;
+		}
+		list[count(list)] = new as_boost(entry.command, ownSkill ? entry.skill : $skill[none], potion ? entry.item : $item[none], entry.score, cost);
+	}
+	sort list by value.cost / value.score;
+	return list;
+}
+
+// cast, or buy (as_acquire) and use, one boost; false if it couldn't be had
+boolean as_boostApply(as_boost b)
+{
+	if(b.it != $item[none] && item_amount(b.it) == 0 && !as_acquire(1, b.it))
+	{
+		return false;
+	}
+	as_debug("boost: " + b.command);
+	autokol_runBoost(b.command, b.sk);
+	return true;
 }
 
 boolean[item] AS_DAD_OUTFIT = $items[Goggles of Loathing, Stick-Knife of Loathing, Scepter of Loathing, Jeans of Loathing,

@@ -377,6 +377,9 @@ boolean as_cantHeal = false;	// as_adv found HP too low and couldn't restore it 
 // the "A Drawer of Chests" non-combat (user, 2026-12-17: "the danger check should not trigger on a clover turn"; on
 // 2026-12-16 autogrim's two Hermit clovers were refused there and Lucky! went on Briniest Deepests fights)
 boolean as_noFightTurn = false;
+// the caller has planned this fight round by round against the one monster it sends (the Colosseum's spell and weapon
+// plans, deepcity.ash), so the generic danger check and its defensive re-gearing stay out of it
+boolean as_fightPlanned = false;
 
 int as_questMeatReserve()
 {
@@ -804,6 +807,7 @@ void as_sellDrops(int[item] before)
 }
 
 item as_gladiatorTrainee();	//tasks.ash
+void as_fightReset();	//tasks.ash
 
 // Gladiator training: an underwater fight with no plan of its own (no filter, or only tracking) wields the least-trained
 // gladiator weapon and attacks with it (as_gladiatorTrainee, as_trainFilter in tasks.ash)
@@ -823,6 +827,7 @@ boolean as_adv(location loc, string extraMaximize, string filter)
 	}
 	as_mainWeapon = trainee;
 	as_trainInner = filter;
+	as_fightReset();
 	try
 	{
 		return as_advGo(loc, extraMaximize, "as_trainFilter");
@@ -859,7 +864,7 @@ boolean as_advGo(location loc, string extraMaximize, string filter)
 		return false;
 	}
 	as_maintainDefensiveBuffs();
-	if(!as_zoneSafeQuiet(loc) && as_equipForSea(extraMaximize + (extraMaximize == "" ? "" : ", ") + as_defensiveTerms()) && as_zoneSafeQuiet(loc))
+	if(!as_fightPlanned && !as_zoneSafeQuiet(loc) && as_equipForSea(extraMaximize + (extraMaximize == "" ? "" : ", ") + as_defensiveTerms()) && as_zoneSafeQuiet(loc))
 	{
 		as_debug("defensive gear makes " + loc + " safe");
 	}
@@ -868,7 +873,7 @@ boolean as_advGo(location loc, string extraMaximize, string filter)
 	{
 		as_equipForSea(extraMaximize + (extraMaximize == "" ? "" : ", ") + autokol_hoverboardTerm());
 	}
-	if(!as_noFightTurn && !as_zoneIsSafe(loc))
+	if(!as_noFightTurn && !as_fightPlanned && !as_zoneIsSafe(loc))
 	{
 		return false;
 	}

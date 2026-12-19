@@ -1161,6 +1161,53 @@ boolean as_gladiatorGear()
 	return as_seaAdv($location[Mer-kin Gymnasium], disguise + ", " + COMBAT_HUNT);
 }
 
+// delevelers that do no damage, and what each use takes off a monster's Attack and Defense; a dark porquoise ring doubles
+// them (Shub-Jigguwatt; the Colosseum uses none, as each takes a round in which a special move lands)
+// (wiki: Deleveling, Percentage Deleveling; the jam band bootleg is the record the user meant, 2026-12-19)
+float[item] AS_DELEVELERS = {$item[jam band bootleg]: 0.50, $item[crayon shavings]: 0.30, $item[electronics kit]: 0.25,
+	$item[rattler rattle]: 0.25};
+
+float as_delevelMult()
+{
+	return have_equipped($item[dark porquoise ring]) ? 2 : 1;
+}
+
+// the delevelers you hold, strongest first, up to `uses`
+item[int] as_delevelPlan(int uses)
+{
+	item[int] plan;
+	item[int] kinds;
+	foreach it in AS_DELEVELERS
+	{
+		kinds[count(kinds)] = it;
+	}
+	sort kinds by -AS_DELEVELERS[value];
+	foreach i, it in kinds
+	{
+		for n from 1 to item_amount(it)
+		{
+			if(count(plan) < uses)
+			{
+				plan[count(plan)] = it;
+			}
+		}
+	}
+	return plan;
+}
+
+// what's left of a monster's Attack and Defense after the plan
+float as_delevelFactor(item[int] plan)
+{
+	float f = 1;
+	foreach i, it in plan
+	{
+		f *= max(0.0, 1 - AS_DELEVELERS[it] * as_delevelMult());
+	}
+	return f;
+}
+
+int as_shubDamage(float atk);	//a hit's damage to you from Attack `atk`, below
+
 // the gladiator the Colosseum sends after `won` rounds won, and the weapon whose skills answer its moves
 monster as_colosseumMonster(int won)
 {
@@ -1196,13 +1243,27 @@ string[string] AS_COLOSSEUM_COUNTERS = {
 	"bust": "Ball Bust", "sweat": "Ball Sweat", "sack": "Ball Sack"
 };
 
+int AS_COLOSSEUM_ROUNDS = 25;	//fights are planned within 25 rounds; KoL ends a fight at 30
 int as_colosseumReflectUntil = 0;	//a bladeswitcher's "bust" sends your damage back at you for 10 rounds
+skill as_colosseumSpell = $skill[none];	//the spell route's one cast (as_colosseum); none = the weapon route
+boolean as_colosseumNeutral = false;	//an uncountered "neutrality": everything you do deals 1 for the rest of the fight
 
 string as_colosseumFilter(int round, monster enemy, string text)
 {
 	if(round <= 1)
 	{
 		as_colosseumReflectUntil = 0;
+	}
+	//Curse of Weaksauce in round 1 before anything, when Itchy Curse Finger staggers the gladiator as it lands (user,
+	//2026-12-19: a turn spent on anything but a block lets a special move land, and its effect then has to be waited out;
+	//a first-round curse is what makes a long "special move, block, repeat" fight work out)
+	if(round <= 1 && have_skill($skill[Itchy Curse Finger]) && as_colosseumSpell == $skill[none])
+	{
+		string first = as_weaksauce(round, enemy, AS_COLOSSEUM_ROUNDS);
+		if(first != "")
+		{
+			return first;
+		}
 	}
 	string page = text.to_lower_case();
 	foreach word, name in AS_COLOSSEUM_COUNTERS
@@ -1223,6 +1284,10 @@ string as_colosseumFilter(int round, monster enemy, string text)
 		{
 			as_colosseumReflectUntil = round + 10;
 		}
+		if(word == "neutrality")
+		{
+			as_colosseumNeutral = true;
+		}
 	}
 	//while your damage comes back at you, heal instead of hitting (wiki: "use low-damage items or skills, or heal yourself,
 	//until it passes")
@@ -1236,8 +1301,300 @@ string as_colosseumFilter(int round, monster enemy, string text)
 			}
 		}
 	}
-	//the ordinary gladiators just get hit, with the weapon that counters them (user, 2026-12-19)
+	//the spell route: the planned cast, again if the first didn't finish it, while it can still do damage
+	skill sp = as_colosseumSpell;
+	if(sp != $skill[none] && !as_colosseumNeutral && my_mp() >= mp_cost(sp) && (sp != $skill[Shrap] || item_amount($item[warbear whosit]) > 0))
+	{
+		return "skill " + sp;
+	}
+	//the weapon route: the curse (on a round with no move to block) while attacks can't land every time, then attack
+	//(the ordinary gladiators just get hit, with the weapon that counters them, user 2026-12-19). No deleveling items: each
+	//takes a round, and a round not spent blocking lets a special move land (user, 2026-12-19)
+	string curse = as_weaksauce(round, enemy, AS_COLOSSEUM_ROUNDS);
+	if(curse != "")
+	{
+		return curse;
+	}
 	return "attack";
+}
+
+// ---------------------------------------------------------------- the Colosseum's two routes
+// User, 2026-12-19: "it's worth keeping both strategies in mind" - training the weapons is slow but reliable, a spell
+// that kills in one cast is quick, and each run must pay its own way (no spell bought for one run). So:
+//  - the spell route: a spell you already have that kills the gladiator in one cast, before it acts (the ordinary ones
+//    have Init -10000; a boss needs KoL's jump chance at 100). It runs before training ends only when it covers every
+//    fight still to come.
+//  - the weapon route, once all nine moves are learned: the round-by-round plan below must kill it before your HP runs
+//    out, with the curse and the counter skills.
+// Each route may buy boosts (skills, held items, mall potions up to autosea_maxPrice) only when their priced gain closes
+// the gap.
+
+// the gladiator after `won` rounds won, and its HP (the ordinary ones grow 50 a round won)
+int as_colosseumHp(int won)
+{
+	monster m = as_colosseumMonster(won);
+	return won >= 12 ? monster_hp(m) : 750 + 50 * won;
+}
+
+// one-cast spells and their least damage: base range minimum, Mysticality share, element (wiki: Calculating Spell Damage,
+// Saucegeyser, Weapon of the Pastalord; Fearful Fettucini shares the Pastalord's row of that table; Shrap is three
+// Saucegeysers of physical damage and uses a warbear whosit a cast). The Hobopolis spells hit only once on their first
+// cast (wiki: Awesome Balls of Fire), and Stuffed Mortar Shell lands a round late, so neither kills in one.
+autokol_spell[int] as_oneCastSpells()
+{
+	autokol_spell[int] list;
+	list[0] = new autokol_spell($skill[Saucegeyser], 60, 0.4, 0, "best", 0);
+	list[1] = new autokol_spell($skill[Weapon of the Pastalord], 32, 0.5, 0, "physical", 0);
+	list[2] = new autokol_spell($skill[Fearful Fettucini], 32, 0.5, 0, "spooky", 0);
+	list[3] = new autokol_spell($skill[Shrap], 60, 0.4, 0, "physical", 0);
+	return list;
+}
+
+boolean as_spellUsable(skill sk)
+{
+	if(!have_skill(sk) || mp_cost(sk) > my_maxmp())
+	{
+		return false;
+	}
+	int whosit = mall_price($item[warbear whosit]);
+	return sk != $skill[Shrap] || item_amount($item[warbear whosit]) > 0 || (whosit > 0 && whosit <= as_maxPrice());
+}
+
+float as_spellLeast(autokol_spell sp, monster m)
+{
+	return autokol_spellDamage(sp, m) * (sp.sk == $skill[Shrap] ? 3 : 1);
+}
+
+// the cheapest usable one-cast spell that kills every gladiator from `first` to `last` rounds won with `extra`
+// Mysticality-equivalent points of boosts; whosits for Shrap cost Meat, so MP spells come first
+skill as_colosseumSpellFor(int first, int last, float extra)
+{
+	foreach i, sp in as_oneCastSpells()
+	{
+		if(!as_spellUsable(sp.sk))
+		{
+			continue;
+		}
+		float perMyst = sp.coef * (1 + numeric_modifier("Spell Damage Percent") / 100) * (sp.sk == $skill[Shrap] ? 3 : 1);
+		boolean all = true;
+		for r from first to last
+		{
+			monster m = as_colosseumMonster(r);
+			if(as_spellLeast(sp, m) + extra * perMyst < as_colosseumHp(r) || (r >= 12 && jump_chance(m) < 100))
+			{
+				all = false;
+				break;
+			}
+		}
+		if(all)
+		{
+			return sp.sk;
+		}
+	}
+	return $skill[none];
+}
+
+// maximizer weights for the first usable one-cast spell's damage, per point of Mysticality: Mysticality itself, Spell
+// Damage Percent (the whole pre-multiplier damage per 100%) and flat Spell Damage
+string as_spellTerms()
+{
+	foreach i, sp in as_oneCastSpells()
+	{
+		if(!as_spellUsable(sp.sk))
+		{
+			continue;
+		}
+		float pct = 1 + numeric_modifier("Spell Damage Percent") / 100;
+		float raw = sp.base + sp.coef * my_buffedstat($stat[Mysticality]) + numeric_modifier("Spell Damage");
+		return "mysticality, " + to_string(raw / 100 / (sp.coef * pct), "%.2f") + " spell damage percent, "
+			+ to_string(1 / sp.coef, "%.2f") + " spell damage";
+	}
+	return "mysticality, spell damage percent";
+}
+
+// the weapon fight, round by round: the curse in round 1 when you know it, the hit chance and damage of each attack as
+// Attack and Defense fall, and the gladiator's hit every round (the top of its roll, as if it always lands; a stagger
+// from Itchy Curse Finger isn't counted, as the Colosseum's monsters are immune to single-round stuns, wiki: Mer-kin
+// Colosseum). A boss uses a special move every round (wiki: Mer-kin Colosseum) and each counter skill delevels and stuns
+// it for a few rounds (wiki: Net Neutrality), so half of a boss fight's rounds are counted as attacks and the counters'
+// delevels aren't counted. `extra` is attack-stat points from boosts not yet used. Returns "" when it dies first, or why not.
+string as_colosseumPlan(int won, float extra)
+{
+	monster m = as_colosseumMonster(won);
+	float atk0 = monster_attack(m);
+	float def0 = monster_defense(m);
+	float hp = as_colosseumHp(won);
+	skill ws = $skill[Curse of Weaksauce];
+	boolean curse = have_skill(ws) && my_maxmp() >= mp_cost(ws);
+	float fall = curse ? 0.03 * atk0 : 0;
+	float share = won >= 12 ? 0.5 : 1.0;
+	float power = as_attackPower(extra);
+	float dealt = 0;
+	float taken = 0;
+	for r from 1 to AS_COLOSSEUM_ROUNDS
+	{
+		float k = curse ? r - 1 : 0;
+		float def = def0 - fall * k;
+		if(!curse || r > 1)
+		{
+			dealt += share * as_landChanceAt(power, def) * as_attackDamage(power, def);
+		}
+		if(dealt >= hp)
+		{
+			return "";
+		}
+		taken += as_shubDamage(max(0.0, atk0 - fall * k));
+		if(taken >= my_maxhp() * 0.9)
+		{
+			return "its hits would take " + round(taken) + " of " + my_maxhp() + " HP by round " + r + ", with " + round(hp - dealt)
+				+ " of its " + round(hp) + " HP left (attack " + round(power) + " against Defense " + round(def0) + ")";
+		}
+	}
+	return "it would still have " + round(hp - dealt) + " of its " + round(hp) + " HP after " + AS_COLOSSEUM_ROUNDS
+		+ " rounds (attack " + round(power) + " against Defense " + round(def0) + ")";
+}
+
+string as_colosseumWaitSaid = "";
+int as_colosseumWaitAt = -100;	//planning re-gears and prices mall potions, so a waiting Colosseum is planned again every 10 turns
+
+boolean as_colosseumWait(string why)
+{
+	as_colosseumWaitAt = my_turncount();
+	if(why != as_colosseumWaitSaid)
+	{
+		as_info("Mer-kin Colosseum waits: " + why + ".");
+		as_colosseumWaitSaid = why;
+	}
+	return false;
+}
+
+// Boosts and doubling down (user, 2026-12-19: "if you've invested in the fight and there's a loss, maybe add an extra
+// potion and try again, and more, and more... basically doubling down"; "potions however can be drunk before the fight";
+// "cheapest per point first with a doubling total budget"). Each fight has a total budget for potions: autosea_maxPrice
+// at first, doubling with each level, never over a tenth of the Meat on hand (the quest's Meat reserve still holds).
+// At level 0 the cheapest boosts per point are bought only as far as the plan then says it wins, and none at all when the
+// budget can't close the gap. A fight lost after potions (or a whosit) were spent on it raises this round's level and goes
+// again at once, while the potions still run, now buying the cheapest per point until the doubled budget is spent. A
+// loss with nothing spent waits, as nothing would be wasted; so does a level that would add nothing (its budget no higher,
+// or nothing new on offer within it), and the level starts again.
+// Kept as "ascension:round:level" in autosea_colosseumPush.
+int as_colosseumLevel(int won)
+{
+	string[int] parts = split_string(get_property("autosea_colosseumPush"), ":");
+	if(count(parts) == 3 && parts[0].to_int() == my_ascensions() && parts[1].to_int() == won)
+	{
+		return parts[2].to_int();
+	}
+	return 0;
+}
+
+void as_colosseumSetLevel(int won, int level)
+{
+	set_property("autosea_colosseumPush", my_ascensions() + ":" + won + ":" + level);
+}
+
+// the fight's total potion budget at `level`
+int as_colosseumCap(int level)
+{
+	float cap = as_setting("maxPrice", "25000").to_float() * (2.0 ** min(level, 20));
+	return round(min(cap, max(as_setting("maxPrice", "25000").to_float(), my_meat() / 10.0)));
+}
+
+// whether a route wins round `won` (the spell route: every round to `last`) with `extra` points of boosts
+boolean as_colosseumWins(string route, int won, int last, float extra)
+{
+	if(route == "weapon")
+	{
+		return as_colosseumPlan(won, extra) == "";
+	}
+	return as_colosseumSpellFor(won, last, extra) != $skill[none];
+}
+
+// the boosts to use before a fight, cheapest per point first within `budget` (see Boosts and doubling down above)
+as_boost[int] as_colosseumPick(string expr, int budget, int level, string route, int won, int last)
+{
+	as_boost[int] picked;
+	if(level == 0 && as_colosseumWins(route, won, last, 0))
+	{
+		return picked;
+	}
+	float extra = 0;
+	int spent = 0;
+	foreach i, b in as_boostOffers(expr, budget)
+	{
+		if(spent + b.cost > budget)
+		{
+			continue;
+		}
+		picked[count(picked)] = b;
+		extra += b.score;
+		spent += b.cost;
+		if(level == 0 && as_colosseumWins(route, won, last, extra))
+		{
+			return picked;
+		}
+	}
+	if(level == 0)
+	{
+		as_boost[int] none;
+		return none;	//the budget can't close the gap: buy nothing
+	}
+	return picked;
+}
+
+// uses the picked boosts; true when any of them was an item (bought or held), so a loss doubles down
+boolean as_colosseumBoost(as_boost[int] picked)
+{
+	boolean items = false;
+	int spent = 0;
+	foreach i, b in picked
+	{
+		if(as_boostApply(b))
+		{
+			items = items || b.it != $item[none];
+			spent += b.cost;
+		}
+	}
+	if(count(picked) > 0)
+	{
+		as_info("Mer-kin Colosseum boosts: " + count(picked) + " used, about " + spent + " Meat spent.");
+	}
+	return items;
+}
+
+boolean as_colosseumFight(string gear, monster next, boolean invested)
+{
+	as_dangerMonster = next;
+	as_fightPlanned = true;
+	as_colosseumNeutral = false;
+	as_fightReset();
+	int won = get_property("lastColosseumRoundWon").to_int();
+	try
+	{
+		boolean went = as_seaAdv($location[Mer-kin Colosseum], gear, "as_colosseumFilter");
+		if(went && get_property("lastColosseumRoundWon").to_int() == won)
+		{
+			if(invested)
+			{
+				int level = as_colosseumLevel(won) + 1;
+				as_colosseumSetLevel(won, level);
+				as_info("Lost round " + (won + 1) + " (" + next + ") with potions spent on it: doubling down (level " + level
+					+ ", a budget of " + as_colosseumCap(level) + " Meat).");
+			}
+			else
+			{
+				as_colosseumWait("round " + (won + 1) + " (" + next + ") was lost although the plan said it would be won");
+			}
+		}
+		return went;
+	}
+	finally
+	{
+		as_dangerMonster = $monster[none];
+		as_fightPlanned = false;
+		as_colosseumSpell = $skill[none];
+	}
+	return false;
 }
 
 boolean as_colosseum()
@@ -1246,30 +1603,114 @@ boolean as_colosseum()
 	{
 		return false;
 	}
-	if(!as_gladiatorTrained())
+	if(my_turncount() - as_colosseumWaitAt < 10)
 	{
-		return false;	//pearl farming trains the weapons; Status shows the moves learned
+		return false;
 	}
 	int won = get_property("lastColosseumRoundWon").to_int();
 	monster next = as_colosseumMonster(won);
 	item weapon = as_colosseumWeapon(won);
-	string gear = "+outfit Mer-kin Gladiatorial Gear";
-	boolean wield = available_amount(weapon) > 0 && can_equip(weapon);
-	if(wield)
+	boolean trained = as_gladiatorTrained();
+	int level = as_colosseumLevel(won);
+	if(level > 1 && as_colosseumCap(level) <= as_colosseumCap(level - 1))
 	{
-		gear += ", +equip " + weapon + ", " + (weapon_type(weapon) == $stat[Moxie] ? "moxie" : "muscle");	//its attack stat
+		as_colosseumSetLevel(won, 0);
+		return as_colosseumWait("round " + (won + 1) + " (" + next + ") was lost at the most autosea will spend on it (a budget of "
+			+ as_colosseumCap(level) + " Meat); planning again from the start");
 	}
-	as_info("Mer-kin Colosseum: round " + (won + 1) + " of 15, against a " + next + (wield ? ", wielding the " + weapon : "") + ".");
-	//the danger check judges the gladiator that comes next, not the champions still rounds away
-	as_dangerMonster = next;
+	set_location($location[Mer-kin Colosseum]);
+	int budget = as_colosseumCap(level);
+	as_maxPriceOverride = budget;
 	try
 	{
-		return as_seaAdv($location[Mer-kin Colosseum], gear, "as_colosseumFilter");
+		//the weapon route, once training is done
+		string why = "";
+		if(trained)
+		{
+			string gear = "+outfit Mer-kin Gladiatorial Gear";
+			boolean wield = available_amount(weapon) > 0 && can_equip(weapon);
+			string statTerm = wield && weapon_type(weapon) == $stat[Moxie] ? "moxie" : "muscle";	//its attack stat
+			if(wield)
+			{
+				gear += ", +equip " + weapon + ", " + statTerm;
+			}
+			if(as_equipForSea(gear))
+			{
+				as_boost[int] picked = as_colosseumPick(statTerm, budget, level, "weapon", won, won);
+				if(level > 0 && count(picked) == 0)
+				{
+					as_colosseumSetLevel(won, 0);
+					return as_colosseumWait("round " + (won + 1) + " (" + next + ") was lost, and nothing more is on offer within a budget of "
+						+ budget + " Meat; planning again from the start");
+				}
+				boolean invested = as_colosseumBoost(picked);
+				why = as_colosseumPlan(won, 0);
+				if(why == "")
+				{
+					as_info("Mer-kin Colosseum: round " + (won + 1) + " of 15, against a " + next + (wield ? ", wielding the " + weapon : "") + ".");
+					return as_colosseumFight(gear, next, invested);
+				}
+			}
+		}
+
+		//the spell route: this fight once trained, every fight left before that
+		int last = trained ? won : 14;
+		boolean anySpell = false;
+		foreach i, sp in as_oneCastSpells()
+		{
+			anySpell = anySpell || as_spellUsable(sp.sk);
+		}
+		if(anySpell)
+		{
+			string gear = "+outfit Mer-kin Gladiatorial Gear, " + as_spellTerms();
+			if(as_equipForSea(gear))
+			{
+				string boostExpr = as_spellTerms();
+				as_boost[int] picked = as_colosseumPick(boostExpr, budget, level, "spell", won, last);
+				if(level > 0 && count(picked) == 0)
+				{
+					as_colosseumSetLevel(won, 0);
+					return as_colosseumWait("round " + (won + 1) + " (" + next + ") was lost, and nothing more is on offer within a budget of "
+						+ budget + " Meat; planning again from the start");
+				}
+				boolean invested = as_colosseumBoost(picked);
+				skill sp = as_colosseumSpellFor(won, last, 0);
+				if(sp != $skill[none])
+				{
+					if(sp == $skill[Shrap] && item_amount($item[warbear whosit]) == 0 && !as_acquire(1, $item[warbear whosit]))
+					{
+						return as_colosseumWait("no warbear whosit for Shrap");
+					}
+					if(my_mp() < mp_cost(sp))
+					{
+						restore_mp(mp_cost(sp));
+					}
+					if(my_mp() < mp_cost(sp))
+					{
+						return as_colosseumWait("not enough MP for " + sp);
+					}
+					as_info("Mer-kin Colosseum: round " + (won + 1) + " of 15, against a " + next + ", one cast of " + sp + ".");
+					as_colosseumSpell = sp;
+					return as_colosseumFight(gear, next, invested || sp == $skill[Shrap]);
+				}
+			}
+		}
+
+		if(why == "")
+		{
+			why = "the Gladiatorial Gear couldn't go on with a way to breathe";
+		}
+		if(!trained)
+		{
+			return as_colosseumWait("training the gladiator weapons (Status shows the moves learned), and no spell you have kills every gladiator left in one cast");
+		}
+		return as_colosseumWait("round " + (won + 1) + " (" + next + "): " + why + "; no spell you have kills it in one cast either");
 	}
 	finally
 	{
-		as_dangerMonster = $monster[none];
+		as_maxPriceOverride = 0;
 	}
+	return false;
 }
 
 // ---------------------------------------------------------------- Shub-Jigguwatt
@@ -1279,64 +1720,19 @@ boolean as_colosseum()
 // to half of it. So: no familiar and no damage sources, plain attacks with Muscle (or Moxie, ranged) well over his
 // Defense, damage reduction, and delevelers that do no damage to cut his Attack and Defense first.
 
-// delevelers that do no damage, and what each use takes off his Attack and Defense; a dark porquoise ring doubles them
-float[item] AS_SHUB_DELEVEL = {$item[crayon shavings]: 0.30, $item[electronics kit]: 0.25, $item[rattler rattle]: 0.25};
 int AS_SHUB_DELEVEL_USES = 3;	//each one is a round of his hits at full strength
 boolean as_shubLost = false;
 boolean as_shubBlocked = false;	//not ready, and said so: not prepared again this run
 int as_shubDelevelsUsed;
 item[int] as_shubFightPlan;	//the delevelers planned as the fight starts (the held amounts drop as they're used)
 
-float as_shubDelevelMult()
-{
-	return have_equipped($item[dark porquoise ring]) ? 2 : 1;
-}
-
-// the delevelers you hold, strongest first, up to the planned uses
-item[int] as_shubDelevelPlan()
-{
-	item[int] plan;
-	item[int] kinds;
-	foreach it in AS_SHUB_DELEVEL
-	{
-		kinds[count(kinds)] = it;
-	}
-	sort kinds by -AS_SHUB_DELEVEL[value];
-	foreach i, it in kinds
-	{
-		for n from 1 to item_amount(it)
-		{
-			if(count(plan) < AS_SHUB_DELEVEL_USES)
-			{
-				plan[count(plan)] = it;
-			}
-		}
-	}
-	return plan;
-}
-
-// what's left of his Attack and Defense after the plan
-float as_shubFactor(item[int] plan)
-{
-	float f = 1;
-	foreach i, it in plan
-	{
-		f *= max(0.0, 1 - AS_SHUB_DELEVEL[it] * as_shubDelevelMult());
-	}
-	return f;
-}
-
-// a plain attack's damage against Defense `def`, cut by his soft cap (wiki: Weapon Damage; the damage roll averages 15% of
-// the weapon's power), and the chance it lands (wiki: Hit Chance: the attack's spread grows with Defense over 200)
+// a plain attack's damage against Defense `def` (as_attackDamage), cut by his soft cap, and the chance it lands
 float as_shubLands;
 
 int as_shubHit(float def)
 {
-	item w = equipped_item($slot[weapon]);
-	float attack = as_attackPower();
-	float roll = w == $item[none] ? 1 : max(1.0, get_power(w) * 0.15);
 	as_shubLands = as_landChance(def);
-	float z = (max(0.0, attack - def) + roll + numeric_modifier("Weapon Damage")) * (1 + numeric_modifier("Weapon Damage Percent") / 100);
+	float z = as_attackDamage(as_attackPower(), def);
 	if(z > 500)
 	{
 		z = 500 + floor((z - 500) ** 0.6);
@@ -1377,8 +1773,8 @@ string as_shubProblem()
 	{
 		return "the Mer-kin Gladiatorial Gear isn't worn";
 	}
-	item[int] plan = as_shubDelevelPlan();
-	float factor = as_shubFactor(plan);
+	item[int] plan = as_delevelPlan(AS_SHUB_DELEVEL_USES);
+	float factor = as_delevelFactor(plan);
 	float def = 4000 * factor;
 	float atk = 4000 * factor + monster_level_adjustment();
 	int hit = as_shubHit(def);
@@ -1465,15 +1861,15 @@ boolean as_shub()
 		+ (available_amount($item[dark porquoise ring]) > 0 ? ", +equip dark porquoise ring" : "");
 	maximize(gear, false);
 	//delevelers within autosea_maxPrice, and only when the fight would be in reach with them
-	foreach it in AS_SHUB_DELEVEL
+	foreach it in AS_DELEVELERS
 	{
-		if(count(as_shubDelevelPlan()) >= AS_SHUB_DELEVEL_USES)
+		if(count(as_delevelPlan(AS_SHUB_DELEVEL_USES)) >= AS_SHUB_DELEVEL_USES)
 		{
 			break;
 		}
 		if(item_amount(it) == 0 && as_unitCost(it) <= as_maxPrice())
 		{
-			as_acquire(AS_SHUB_DELEVEL_USES - count(as_shubDelevelPlan()), it);
+			as_acquire(AS_SHUB_DELEVEL_USES - count(as_delevelPlan(AS_SHUB_DELEVEL_USES)), it);
 		}
 	}
 	restore_hp(my_maxhp());
@@ -1495,8 +1891,8 @@ boolean as_shub()
 	}
 	if(mode == "dryrun")
 	{
-		item[int] plan = as_shubDelevelPlan();
-		float factor = as_shubFactor(plan);
+		item[int] plan = as_delevelPlan(AS_SHUB_DELEVEL_USES);
+		float factor = as_delevelFactor(plan);
 		as_info("Shub-Jigguwatt dry run: ready. Hits of about " + as_shubHit(4000 * factor) + " landing " + round(100 * as_shubLands)
 			+ "% after " + count(plan) + " delevelers, his hits about " + as_shubDamage(4000 * factor + monster_level_adjustment())
 			+ ", with " + my_maxhp() + " HP. Set autosea_shub = true to fight.");
@@ -1508,7 +1904,7 @@ boolean as_shub()
 	string choiceScript = get_property("choiceAdventureScript");
 	set_property("choiceAdventureScript", "");
 	as_shubDelevelsUsed = 0;
-	as_shubFightPlan = as_shubDelevelPlan();
+	as_shubFightPlan = as_delevelPlan(AS_SHUB_DELEVEL_USES);
 	string page = visit_url("sea_merkin.php?action=temple");
 	if(page.contains_text("The temple is empty"))
 	{
