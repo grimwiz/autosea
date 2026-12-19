@@ -370,6 +370,14 @@ int as_questMeatReserve()
 	return as_setting("questMeatReserve", "2000").to_int();
 }
 
+// Meat is critical under the reserve: no paid buffs and no components such as the Hermit's chewing gum (user,
+// 2026-12-19: "buying buffs is forbidden when meat is critical ... it should not be buying components like clovers";
+// autogrim spent 1,000 of its last 1,017 Meat on a DRINK ME and MP, then stopped on a clover it couldn't buy gum for)
+boolean as_meatCritical()
+{
+	return my_meat() < as_questMeatReserve();
+}
+
 // turns the quest must wait (e.g. Deep-Tainted Mind before a dreadscroll re-read); the quest loop farms them
 int as_waitTurns = 0;
 

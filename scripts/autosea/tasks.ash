@@ -677,6 +677,13 @@ void as_cloverSandDollars(int need)
 		int before = item_amount($item[sand dollar]);
 		if(have_effect($effect[Lucky!]) == 0)
 		{
+			//the Hermit takes a worthless item; with none held, KoLmafia buys chewing gum for one
+			int worthless = item_amount($item[worthless trinket]) + item_amount($item[worthless gewgaw])
+				+ item_amount($item[worthless knick-knack]);
+			if(worthless == 0 && as_meatCritical())
+			{
+				return;
+			}
 			int held = item_amount(clover);
 			if(!hermit(1, clover) || item_amount(clover) <= held)
 			{

@@ -233,7 +233,7 @@ void as_pearlTopUp(location loc)
 		}
 		if(item_amount(it) == 0)
 		{
-			if(!mayBuy || !can_interact() || !as_setting("buy", "true").to_boolean() || mall_price(it) > maxPrice)
+			if(!mayBuy || as_meatCritical() || !can_interact() || !as_setting("buy", "true").to_boolean() || mall_price(it) > maxPrice)
 			{
 				return false;
 			}

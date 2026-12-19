@@ -301,7 +301,9 @@ void as_farmPrep()
 void as_farmTeaParty()
 {
 	int length = as_setting("teaPartyHat", as_farmGoal() == "meat" ? "22" : "0").to_int();
-	if(length <= 0 || get_property("_madTeaParty").to_boolean())
+	//not on a Meat top-up before the quest goes on (as_farmMeat): a few farm turns would waste a 30-turn buff
+	//(user, 2026-12-19: "we are not in a farm run, so a turn or two farming would waste the buff")
+	if(length <= 0 || get_property("_madTeaParty").to_boolean() || as_farmUntilMeat > 0)
 	{
 		return;
 	}
@@ -314,7 +316,7 @@ void as_farmTeaParty()
 		return;
 	}
 	if(!as_fetch(1, $item[&quot;DRINK ME&quot; potion]) && have_effect($effect[Down the Rabbit Hole]) == 0
-		&& !as_acquire(1, $item[&quot;DRINK ME&quot; potion]))
+		&& (as_meatCritical() || !as_acquire(1, $item[&quot;DRINK ME&quot; potion])))
 	{
 		return;
 	}
@@ -342,7 +344,8 @@ void as_farmFishbreath(location zone)
 	{
 		return;
 	}
-	if(as_fetch(1, gum) || (mall_price(gum) <= as_setting("fishbreathMaxPrice", "500").to_int() && as_acquire(1, gum)))
+	if(as_fetch(1, gum) || (!as_meatCritical() && mall_price(gum) <= as_setting("fishbreathMaxPrice", "500").to_int()
+		&& as_acquire(1, gum)))
 	{
 		use(1, gum);
 	}
