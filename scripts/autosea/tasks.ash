@@ -588,6 +588,15 @@ boolean as_acquire(int qty, item it)
 			+ as_questMeatReserve() + " Meat for food and Fishy (autosea_questMeatReserve); not buying.");
 		return as_acquireAnyway(qty, it);
 	}
+	//no spleen item bought (nor made from bought parts) that takes Meat under the reserve; Fishy is what the reserve is
+	//kept for (user, 2026-12-19: "add spleen barrier when meat critical"; that day autogrim paid 3,000 for a grim fairy
+	//tale, going from about 4,100 Meat to 1,017)
+	if(it.spleen > 0 && effect_modifier(it, "Effect") != $effect[Fishy] && my_meat() - missing * price < as_questMeatReserve())
+	{
+		as_info("Not buying " + missing + " " + it + " (about " + (missing * price) + " Meat): that would leave less than "
+			+ as_questMeatReserve() + " Meat (autosea_questMeatReserve).");
+		return false;
+	}
 	if(autokol_buyFailed contains it)
 	{
 		return as_acquireAnyway(qty, it);	//failed earlier this session: said then (autokol_buyFailed)
