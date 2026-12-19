@@ -124,7 +124,7 @@ record as_source
 
 boolean[location] AS_COLLECT_ZONES = $locations[The Briny Deeps, The Brinier Deepers, The Briniest Deepests,
 	An Octopus's Garden, Madness Reef, The Mer-Kin Outpost, The Skate Park, The Coral Corral, Anemone Mine,
-	The Dive Bar, The Marinara Trench, Mer-kin Library];
+	The Dive Bar, The Marinara Trench, Mer-kin Library, Mer-kin Elementary School, Mer-kin Gymnasium];
 
 // what a zone needs you to wear, or "-" if you can't go there
 string as_collectGear(location loc)
@@ -132,6 +132,19 @@ string as_collectGear(location loc)
 	if(loc == $location[Mer-kin Library])
 	{
 		return have_outfit("Mer-kin Scholar's Vestments") ? "+outfit Mer-kin Scholar's Vestments" : "-";
+	}
+	//any Mer-kin disguise lets you in (wiki: Mer-kin Elementary School, Mer-kin Gymnasium); the School is where cheatsheets
+	//come from once the mall runs out (the audit, 2026-12-19)
+	if(loc == $location[Mer-kin Elementary School] || loc == $location[Mer-kin Gymnasium])
+	{
+		foreach outfit in $strings[Mer-kin Gladiatorial Gear, Crappy Mer-kin Disguise, Mer-kin Scholar's Vestments]
+		{
+			if(have_outfit(outfit))
+			{
+				return "+outfit " + outfit;
+			}
+		}
+		return "-";
 	}
 	return "";
 }
@@ -759,6 +772,8 @@ boolean as_buyFromBigBrother(item it, int cost)
 }
 
 item as_hatredItem();
+item as_violenceItem();
+string as_deepcityPath();	//deepcity.ash
 boolean as_dadWanted();		//dad.ash
 
 // the Scholar route (Yog-Urt) on autosea_deepcityPath = auto: whenever this class's Hatred piece isn't owned, even
@@ -769,6 +784,19 @@ boolean as_wantScholar()
 	item hatred = as_hatredItem();
 	return hatred != $item[none] && autokol_heldAnywhere(hatred) == 0;
 }
+
+// the Gladiator route (Shub-Jigguwatt) on autosea_deepcityPath = auto: this class's Violence piece isn't owned and the
+// Scholar route isn't wanted (one Temple boss per ascension; Yog-Urt's piece comes first, as it always has). User,
+// 2026-12-09: autosea "should fight shub-jigguwatt too if the pieces are missing".
+boolean as_wantGladiator()
+{
+	item violence = as_violenceItem();
+	return !as_wantScholar() && violence != $item[none] && autokol_heldAnywhere(violence) == 0;
+}
+
+// what the Gymnasium's locker gives (wiki: Ators Gonna Ate): the headguard and thighguard for Grandma's gladiator pieces,
+// and the three weapons whose skills counter the Colosseum's special moves
+boolean[item] AS_GYM_ITEMS = $items[Mer-kin headguard, Mer-kin thighguard, Mer-kin dragnet, Mer-kin switchblade, Mer-kin dodgeball];
 
 boolean[item] AS_DAD_OUTFIT = $items[Goggles of Loathing, Stick-Knife of Loathing, Scepter of Loathing, Jeans of Loathing,
 	Treads of Loathing, Belt of Loathing];
@@ -1381,6 +1409,8 @@ boolean as_dropReady(location loc)
 	return false;
 }
 
+string COMBAT_HUNT = "25combat";	//more combats; as_seaAdvOnce casts +combat boosts for it
+
 boolean as_seaAdvOnce(location loc, string extraMaximize, string filter)
 {
 	boolean forDrop = as_dropWanted || as_collecting;
@@ -1391,9 +1421,13 @@ boolean as_seaAdvOnce(location loc, string extraMaximize, string filter)
 	as_dietSpleen();
 	as_dietTopUp();
 	as_ensureFishy(loc);
-	if(extraMaximize.contains_text("combat"))
+	if(extraMaximize.contains_text("-25combat"))
 	{
 		as_applyBoosts("-combat");
+	}
+	else if(extraMaximize.contains_text(COMBAT_HUNT))
+	{
+		as_applyBoosts("combat");	//the Gymnasium's locker comes more often with more combat (wiki: Ators Gonna Ate)
 	}
 	if(forDrop)
 	{
@@ -2165,6 +2199,21 @@ boolean as_seahorse()
 }
 
 // this class's Temple reward on the Scholar route (Yog-Urt)
+// this class's piece from Shub-Jigguwatt (wiki: You Beat Shub to a Stub, Bub)
+item as_violenceItem()
+{
+	switch(my_class())
+	{
+		case $class[Seal Clubber]: return $item[Ass-Stompers of Violence];
+		case $class[Turtle Tamer]: return $item[Brand of Violence];
+		case $class[Pastamancer]: return $item[Novelty Belt Buckle of Violence];
+		case $class[Sauceror]: return $item[Lens of Violence];
+		case $class[Disco Bandit]: return $item[Pigsticker of Violence];
+		case $class[Accordion Thief]: return $item[Jodhpurs of Violence];
+	}
+	return $item[none];
+}
+
 item as_hatredItem()
 {
 	switch(my_class())
@@ -2203,7 +2252,10 @@ AS_TASKS[17] = "as_workteaClue";
 AS_TASKS[18] = "as_merkinLibrary";
 AS_TASKS[19] = "as_readDreadscroll";
 AS_TASKS[20] = "as_yogUrt";
-AS_TASKS[21] = "as_dadSeaMonkee";	//defined in dad.ash
+AS_TASKS[21] = "as_gladiatorGear";
+AS_TASKS[22] = "as_colosseum";
+AS_TASKS[23] = "as_shub";
+AS_TASKS[24] = "as_dadSeaMonkee";	//defined in dad.ash
 
 string[int] as_taskOrder()
 {
@@ -2214,7 +2266,7 @@ string[int] as_taskOrder()
 // to mom worthwhile, but to continue should only happen when questing for a needed item"; Mom "when using autosea with
 // no farm argument"). autosea farm stops at the boot (Big Brother, whose shop also sells the pearl zones' maps), plain
 // autosea at Mom. Past the stop a task runs only while the route leads to an item the account doesn't own: this class's
-// Hatred piece (Yog-Urt) or the Pocket Square of Loathing (Dad). Dad's Instant Karma alone isn't worth his turns: run
+// Hatred piece (Yog-Urt), its Violence piece (Shub-Jigguwatt) or the Pocket Square of Loathing (Dad). Dad's Instant Karma alone isn't worth his turns: run
 // 108 took about 170 sea turns from Mom to Dad, 0.06 Karma a turn against about 0.17 for ascending.
 string as_questStop = "as_mom";
 
@@ -2225,17 +2277,17 @@ string as_questStopName()
 
 boolean as_questItemWanted()
 {
-	return as_wantScholar() || as_dadWanted();
+	return as_wantScholar() || as_wantGladiator() || as_dadWanted();
 }
 
 string as_stateSignature()
 {
 	string sig = my_adventures() + "|" + my_fullness() + "|" + my_inebriety() + "|" + my_spleen_use() + "|";
-	foreach prop in $strings[questS01OldGuy, questS02Monkees, bigBrotherRescued, dampOldBootPurchased, hasSushiMat, mapToTheSkateParkPurchased, skateParkStatus, momSeaMonkeeProgress, intenseCurrents, corralUnlocked, seahorseName, lassoTrainingCount, merkinVocabularyMastery, merkinElementaryTeacherUnlock, dreadScroll1, dreadScroll2, dreadScroll3, dreadScroll4, dreadScroll5, dreadScroll6, dreadScroll7, dreadScroll8, merkinCatalogChoices, merkinQuestPath, isMerkinHighPriest, yogUrtDefeated, dreadScrollGuesses]
+	foreach prop in $strings[questS01OldGuy, questS02Monkees, bigBrotherRescued, dampOldBootPurchased, hasSushiMat, mapToTheSkateParkPurchased, skateParkStatus, momSeaMonkeeProgress, intenseCurrents, corralUnlocked, seahorseName, lassoTrainingCount, merkinVocabularyMastery, merkinElementaryTeacherUnlock, dreadScroll1, dreadScroll2, dreadScroll3, dreadScroll4, dreadScroll5, dreadScroll6, dreadScroll7, dreadScroll8, merkinCatalogChoices, merkinQuestPath, isMerkinHighPriest, yogUrtDefeated, dreadScrollGuesses, lastColosseumRoundWon, isMerkinGladiatorChampion, shubJigguwattDefeated]
 	{
 		sig += get_property(prop) + "|";
 	}
-	foreach it in $items[sand dollar, wriggling flytrap pellet, bubblin' stone, rusty diving helmet, aerated diving helmet, damp old boot, fishy pipe, das boot, sushi-rolling mat, skate blade, Grandma's Note, Grandma's Fuchsia Yarn, Grandma's Chartreuse Yarn, Grandma's Map, black glass, scale-mail underwear, shark jumper, comb jelly, Mer-kin lockkey, Mer-kin stashbox, Mer-kin trailmap, Mer-kin facecowl, Mer-kin waistrope, Mer-kin cheatsheet, Mer-kin wordquiz, Mer-kin worktea, Mer-kin dreadscroll, Mer-kin healscroll, Mer-kin killscroll]
+	foreach it in $items[sand dollar, wriggling flytrap pellet, bubblin' stone, rusty diving helmet, aerated diving helmet, damp old boot, fishy pipe, das boot, sushi-rolling mat, skate blade, Grandma's Note, Grandma's Fuchsia Yarn, Grandma's Chartreuse Yarn, Grandma's Map, black glass, scale-mail underwear, shark jumper, comb jelly, Mer-kin lockkey, Mer-kin stashbox, Mer-kin trailmap, Mer-kin facecowl, Mer-kin waistrope, Mer-kin cheatsheet, Mer-kin wordquiz, Mer-kin worktea, Mer-kin dreadscroll, Mer-kin healscroll, Mer-kin killscroll, Mer-kin headguard, Mer-kin thighguard, Mer-kin dodgeball, Mer-kin dragnet, Mer-kin switchblade, crappy Mer-kin mask, crappy Mer-kin tailpiece, Mer-kin gladiator mask, Mer-kin gladiator tailpiece]
 	{
 		sig += available_amount(it) + "|";
 	}
@@ -2402,8 +2454,22 @@ void as_printStatus()
 	if(get_property("seahorseName") != "")
 	{
 		print("Deepcity:", "blue");
+		print("  Route: " + as_deepcityPath() + " (autosea_deepcityPath " + as_setting("deepcityPath", "auto") + ")", "black");
 		line("Scholar's Vestments" + (have_outfit("Mer-kin Scholar's Vestments") ? "" : " (needs the facecowl/waistrope route)"),
 			have_outfit("Mer-kin Scholar's Vestments"));
+		if(as_deepcityPath() == "gladiator" || get_property("isMerkinGladiatorChampion").to_boolean())
+		{
+			string missing = "";
+			foreach it in AS_GYM_ITEMS
+			{
+				missing += available_amount(it) > 0 || (it == $item[Mer-kin headguard] && available_amount($item[Mer-kin gladiator mask]) > 0)
+					|| (it == $item[Mer-kin thighguard] && available_amount($item[Mer-kin gladiator tailpiece]) > 0) ? "" : (missing == "" ? "" : ", ") + it;
+			}
+			line("Gymnasium locker" + (missing == "" ? "" : " (missing " + missing + ")"), missing == "");
+			line("Gladiatorial Gear", have_outfit("Mer-kin Gladiatorial Gear"));
+			line("Colosseum (" + get_property("lastColosseumRoundWon") + "/15 rounds won)", get_property("isMerkinGladiatorChampion").to_boolean());
+			line("Shub-Jigguwatt (" + as_violenceItem() + ")", get_property("shubJigguwattDefeated").to_boolean() || available_amount(as_violenceItem()) > 0);
+		}
 		line("Vocabulary " + get_property("merkinVocabularyMastery") + "% (cheatsheets " + available_amount($item[Mer-kin cheatsheet]) + ")",
 			get_property("merkinVocabularyMastery").to_int() >= 100);
 		line("Worktea clue", get_property("dreadScroll7").to_int() != 0);

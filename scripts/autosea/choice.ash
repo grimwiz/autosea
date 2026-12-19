@@ -108,6 +108,24 @@ void main(int choice, string page)
 			run_choice(pick > 0 ? pick : fallback > 0 ? fallback : 1);
 			return;
 		}
+		case 701:	//Ators Gonna Ate (Mer-kin Gymnasium): take a locker item while the Gladiator route still lacks one
+		{
+			boolean want = false;
+			foreach it in $items[Mer-kin headguard, Mer-kin thighguard, Mer-kin dragnet, Mer-kin switchblade, Mer-kin dodgeball]
+			{
+				want = want || (available_amount(it) == 0
+					&& !(it == $item[Mer-kin headguard] && available_amount($item[Mer-kin gladiator mask]) > 0)
+					&& !(it == $item[Mer-kin thighguard] && available_amount($item[Mer-kin gladiator tailpiece]) > 0));
+			}
+			run_choice(want ? 1 : 2);
+			return;
+		}
+		case 706:	//Temple of Violence: enter, flex (his blessing), call him, and afterwards finish him
+		case 707:
+		case 708:
+		case 709:
+			run_choice(1);
+			return;
 		case 710:	//Temple of Hatred: enter, drink, call her, and afterwards bring her down
 		case 711:
 		case 712:

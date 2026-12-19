@@ -1,8 +1,10 @@
-// autosea Deepcity, stage 1: the Mer-kin Elementary School (facecowl, waistrope, cheatsheets), vocabulary,
-// and the worktea clue. Needs a tamed seahorse. The Library, the dreadscroll and the boss come later.
+// autosea Deepcity: the Mer-kin Elementary School (facecowl, waistrope, cheatsheets), vocabulary, the worktea clue, the
+// Library, the dreadscroll and Yog-Urt (the Scholar route); the Gymnasium, Grandma's gladiator pieces, the Colosseum and
+// Shub-Jigguwatt (the Gladiator route). Needs a tamed seahorse.
 //
-// One Temple boss per ascension, and its reward depends on class. The Scholar route (Yog-Urt) gives the
-// class's "of Hatred" piece; autosea picks it when you don't have this class's piece yet.
+// One Temple boss per ascension, and its reward depends on class. The Scholar route (Yog-Urt) gives the class's "of
+// Hatred" piece, the Gladiator route (Shub-Jigguwatt) its "of Violence" piece; autosea picks the one whose piece you
+// don't have yet, Scholar first.
 
 import <autosea/tasks.ash>
 
@@ -14,7 +16,8 @@ boolean as_deepcityOpen()
 }
 
 
-// "scholar", "gladiator" or "none". auto: scholar when this class's Hatred piece is missing.
+// "scholar", "gladiator" or "none". auto: scholar when this class's Hatred piece is missing, else gladiator when its
+// Violence piece is missing.
 string as_deepcityPath()
 {
 	string route = as_setting("deepcityPath", "auto");
@@ -22,7 +25,7 @@ string as_deepcityPath()
 	{
 		return route;
 	}
-	return as_wantScholar() ? "scholar" : "none";
+	return as_wantScholar() ? "scholar" : as_wantGladiator() ? "gladiator" : "none";
 }
 
 // ---------------------------------------------------------------- the School
@@ -870,6 +873,33 @@ boolean as_yogUrt()
 		take_shop(1, $item[soggy used band-aid]);
 	}
 	as_acquire(3, $item[Mer-kin prayerbeads]);
+	//three kinds of combat MP restorer for after the Suckrament (as_yogProblem wants 3): the cheapest kinds not held, within
+	//autosea_maxPrice (the audit, 2026-12-19: the fight was refused for want of them, and nothing got them)
+	item[int] mpKinds;
+	int heldKinds = 0;
+	foreach i, it in AS_YOG_MP
+	{
+		if(item_amount(it) > 0 || as_fetch(1, it))
+		{
+			heldKinds += 1;
+		}
+		else
+		{
+			mpKinds[count(mpKinds)] = it;
+		}
+	}
+	sort mpKinds by as_unitCost(value);
+	foreach i, it in mpKinds
+	{
+		if(heldKinds >= 3)
+		{
+			break;
+		}
+		if(as_unitCost(it) <= as_maxPrice() && as_acquire(1, it))
+		{
+			heldKinds += 1;
+		}
+	}
 	if(have_skill($skill[Ambidextrous Funkslinging]))
 	{
 		as_acquire(1, $item[Mer-kin mouthsoap]);	//a deleveler to pair with a heal (about 110)
@@ -1008,5 +1038,517 @@ boolean as_yogUrt()
 	}
 	as_yogLost = true;
 	as_warn("The Yog-Urt fight didn't end in a win. Not trying again this run; check the CLI and session log.");
+	return true;
+}
+
+// ---------------------------------------------------------------- the Gladiator route: Gymnasium, Grandma, Colosseum
+// (wiki: Mer-kin Gymnasium, Ators Gonna Ate, Mer-kin Colosseum, Mer-kin Gladiatorial Gear; KoLmafia's coinmasters.)
+// The Gymnasium, in any Mer-kin disguise, has a noncombat locker (choice 701) that gives one of the headguard, thighguard,
+// dragnet, switchblade and dodgeball you don't hold yet. It only turns up once the Colosseum has turned you away this
+// ascension, and more often with more combat. Grandma makes the gladiator mask from a crappy Mer-kin mask and the
+// headguard, the tailpiece from a crappy tailpiece and the thighguard. In the Gladiatorial Gear the Colosseum's 15
+// fights follow in order (balldodger, netdragger, bladeswitcher, four times, then their three champions), and each
+// gladiator's special moves are answered by a skill from one of the weapons: the dragnet's against balldodgers, the
+// switchblade's against netdraggers, the dodgeball's against bladeswitchers. A High Priest (the dreadscroll read) isn't
+// let in.
+
+boolean as_gladiatorOpen()
+{
+	return as_deepcityOpen() && as_deepcityPath() == "gladiator" && !get_property("isMerkinGladiatorChampion").to_boolean()
+		&& !get_property("isMerkinHighPriest").to_boolean();
+}
+
+// still wanted from the locker: the headguard and thighguard until Grandma has made them into the outfit
+boolean as_gymItemNeeded(item it)
+{
+	if(it == $item[Mer-kin headguard] && available_amount($item[Mer-kin gladiator mask]) > 0)
+	{
+		return false;
+	}
+	if(it == $item[Mer-kin thighguard] && available_amount($item[Mer-kin gladiator tailpiece]) > 0)
+	{
+		return false;
+	}
+	return available_amount(it) == 0;
+}
+
+boolean as_gymItemsNeeded()
+{
+	foreach it in AS_GYM_ITEMS
+	{
+		if(as_gymItemNeeded(it))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// Once an ascension, ask at the Colosseum door without the Gladiatorial Gear: being turned away is what lets the locker
+// appear. Takes no turn.
+void as_colosseumDoor()
+{
+	if(get_property("autosea_colosseumDenied").to_int() == my_ascensions() || have_outfit("Mer-kin Gladiatorial Gear"))
+	{
+		return;
+	}
+	if(is_wearing_outfit("Mer-kin Gladiatorial Gear"))
+	{
+		return;	//would walk in and start a fight
+	}
+	string page = visit_url("adventure.php?snarfblat=" + $location[Mer-kin Colosseum].id);
+	if(page.contains_text("only letting in Mer-kin gladiators") || page.contains_text("gladiator disguise"))
+	{
+		as_info("Turned away at the Mer-kin Colosseum, as planned: the Gymnasium's locker can turn up now.");
+		set_property("autosea_colosseumDenied", my_ascensions());
+	}
+	else
+	{
+		as_warn("The Mer-kin Colosseum door didn't give the expected refusal; the Gymnasium's locker may not turn up.");
+		set_property("autosea_colosseumDenied", my_ascensions());	//not asked again: the page is in the session log
+	}
+}
+
+// the Gladiatorial Gear and the three weapons. The headguard and thighguard are only traded once the weapons are in: the
+// locker gives only what you don't hold, so holding them keeps it from giving them again.
+boolean as_gladiatorGear()
+{
+	if(!as_gladiatorOpen())
+	{
+		return false;
+	}
+	if(!as_gymItemsNeeded())
+	{
+		if(have_outfit("Mer-kin Gladiatorial Gear"))
+		{
+			return false;
+		}
+		boolean mask = as_grandmaPiece($item[Mer-kin gladiator mask], $item[crappy Mer-kin mask], $item[Mer-kin headguard]);
+		boolean tail = as_grandmaPiece($item[Mer-kin gladiator tailpiece], $item[crappy Mer-kin tailpiece], $item[Mer-kin thighguard]);
+		if(mask && tail && have_outfit("Mer-kin Gladiatorial Gear"))
+		{
+			as_info("The Mer-kin Gladiatorial Gear is complete.");
+			return true;
+		}
+		as_warn("Grandma's trades didn't give the Mer-kin Gladiatorial Gear (mask " + available_amount($item[Mer-kin gladiator mask])
+			+ ", tailpiece " + available_amount($item[Mer-kin gladiator tailpiece]) + ").");
+		return false;
+	}
+	string disguise = "";
+	foreach outfit in $strings[Mer-kin Gladiatorial Gear, Crappy Mer-kin Disguise, Mer-kin Scholar's Vestments]
+	{
+		if(disguise == "" && have_outfit(outfit))
+		{
+			disguise = "+outfit " + outfit;
+		}
+	}
+	if(disguise == "" && as_getCrappyDisguise())
+	{
+		disguise = "+outfit Crappy Mer-kin Disguise";
+	}
+	if(disguise == "")
+	{
+		as_warn("The Mer-kin Gymnasium needs a Mer-kin disguise (the Crappy Mer-kin Disguise comes from Grandma once she's freed).");
+		return false;
+	}
+	as_colosseumDoor();
+	string missing = "";
+	foreach it in AS_GYM_ITEMS
+	{
+		missing += as_gymItemNeeded(it) ? (missing == "" ? "" : ", ") + it : "";
+	}
+	as_info("Mer-kin Gymnasium: looking for its locker (still to get: " + missing + ").");
+	return as_seaAdv($location[Mer-kin Gymnasium], disguise + ", " + COMBAT_HUNT);
+}
+
+// the gladiator the Colosseum sends after `won` rounds won, and the weapon whose skills answer its moves
+monster as_colosseumMonster(int won)
+{
+	switch(won)
+	{
+		case 12: return $monster[Georgepaul, the Balldodger];
+		case 13: return $monster[Johnringo, the Netdragger];
+		case 14: return $monster[Ringogeorge, the Bladeswitcher];
+	}
+	switch(won % 3)
+	{
+		case 0: return $monster[Mer-kin balldodger];
+		case 1: return $monster[Mer-kin netdragger];
+	}
+	return $monster[Mer-kin bladeswitcher];
+}
+
+item as_colosseumWeapon(int won)
+{
+	switch(won % 3)
+	{
+		case 0: return $item[Mer-kin dragnet];
+		case 1: return $item[Mer-kin switchblade];
+	}
+	return $item[Mer-kin dodgeball];
+}
+
+// each special move is announced by a bold word, and one weapon skill answers it (wiki: Mer-kin Colosseum). The skills
+// unlock with underwater critical hits wielding that weapon (5, 10 and 15).
+string[string] AS_COLOSSEUM_COUNTERS = {
+	"gain": "Net Gain", "loss": "Net Loss", "neutrality": "Net Neutrality",
+	"sling": "Blade Sling", "rolls": "Blade Roller", "runner": "Blade Runner",
+	"bust": "Ball Bust", "sweat": "Ball Sweat", "sack": "Ball Sack"
+};
+
+int as_colosseumReflectUntil = 0;	//a bladeswitcher's "bust" sends your damage back at you for 10 rounds
+
+string as_colosseumFilter(int round, monster enemy, string text)
+{
+	if(round <= 1)
+	{
+		as_colosseumReflectUntil = 0;
+	}
+	string page = text.to_lower_case();
+	foreach word, name in AS_COLOSSEUM_COUNTERS
+	{
+		if(!page.contains_text("<b>" + word + "</b>"))
+		{
+			continue;
+		}
+		skill sk = name.to_skill();
+		if(have_skill(sk) || page.contains_text("value=\"" + sk.to_int() + "\""))
+		{
+			return "skill " + sk;
+		}
+		if(word == "bust")
+		{
+			as_colosseumReflectUntil = round + 10;
+		}
+	}
+	//while your damage comes back at you, heal instead of hitting (wiki: "use low-damage items or skills, or heal yourself,
+	//until it passes")
+	if(round < as_colosseumReflectUntil)
+	{
+		foreach sk in $skills[Cannelloni Cocoon, Tongue of the Walrus, Lasagna Bandages]
+		{
+			if(have_skill(sk) && my_mp() >= mp_cost(sk))
+			{
+				return "skill " + sk;
+			}
+		}
+	}
+	return "";
+}
+
+boolean as_colosseum()
+{
+	if(!as_gladiatorOpen() || !have_outfit("Mer-kin Gladiatorial Gear"))
+	{
+		return false;
+	}
+	int won = get_property("lastColosseumRoundWon").to_int();
+	monster next = as_colosseumMonster(won);
+	item weapon = as_colosseumWeapon(won);
+	string gear = "+outfit Mer-kin Gladiatorial Gear";
+	boolean wield = available_amount(weapon) > 0 && can_equip(weapon);
+	if(wield)
+	{
+		gear += ", +equip " + weapon;
+	}
+	as_info("Mer-kin Colosseum: round " + (won + 1) + " of 15, against a " + next + (wield ? ", wielding the " + weapon : "") + ".");
+	//the danger check judges the gladiator that comes next, not the champions still rounds away
+	as_dangerMonster = next;
+	try
+	{
+		return as_seaAdv($location[Mer-kin Colosseum], gear, "as_colosseumFilter");
+	}
+	finally
+	{
+		as_dangerMonster = $monster[none];
+	}
+}
+
+// ---------------------------------------------------------------- Shub-Jigguwatt
+// 10,000 HP, Attack and Defense 4,000, stun-immune, 95% elemental resistance (wiki: Shub-Jigguwatt, Elder God of Violence).
+// Any damage but a plain attack (a spell, a familiar, retaliation gear or effects, a damaging item) brings a bolt for 20% of
+// max HP, doubling each time. A hit over 500 is cut to 500 + (Z - 500)^0.6. As he wakes you lose all your MP, and HP equal
+// to half of it. So: no familiar and no damage sources, plain attacks with Muscle (or Moxie, ranged) well over his
+// Defense, damage reduction, and delevelers that do no damage to cut his Attack and Defense first.
+
+// delevelers that do no damage, and what each use takes off his Attack and Defense; a dark porquoise ring doubles them
+float[item] AS_SHUB_DELEVEL = {$item[crayon shavings]: 0.30, $item[electronics kit]: 0.25, $item[rattler rattle]: 0.25};
+int AS_SHUB_DELEVEL_USES = 3;	//each one is a round of his hits at full strength
+boolean as_shubLost = false;
+boolean as_shubBlocked = false;	//not ready, and said so: not prepared again this run
+int as_shubDelevelsUsed;
+item[int] as_shubFightPlan;	//the delevelers planned as the fight starts (the held amounts drop as they're used)
+
+float as_shubDelevelMult()
+{
+	return have_equipped($item[dark porquoise ring]) ? 2 : 1;
+}
+
+// the delevelers you hold, strongest first, up to the planned uses
+item[int] as_shubDelevelPlan()
+{
+	item[int] plan;
+	item[int] kinds;
+	foreach it in AS_SHUB_DELEVEL
+	{
+		kinds[count(kinds)] = it;
+	}
+	sort kinds by -AS_SHUB_DELEVEL[value];
+	foreach i, it in kinds
+	{
+		for n from 1 to item_amount(it)
+		{
+			if(count(plan) < AS_SHUB_DELEVEL_USES)
+			{
+				plan[count(plan)] = it;
+			}
+		}
+	}
+	return plan;
+}
+
+// what's left of his Attack and Defense after the plan
+float as_shubFactor(item[int] plan)
+{
+	float f = 1;
+	foreach i, it in plan
+	{
+		f *= max(0.0, 1 - AS_SHUB_DELEVEL[it] * as_shubDelevelMult());
+	}
+	return f;
+}
+
+// a plain attack's damage against Defense `def`, cut by his soft cap (wiki: Weapon Damage; the damage roll averages 15% of
+// the weapon's power), and the chance it lands (wiki: Hit Chance: the attack's spread grows with Defense over 200)
+float as_shubLands;
+
+int as_shubHit(float def)
+{
+	item w = equipped_item($slot[weapon]);
+	float attack;
+	float roll;
+	if(w == $item[none])
+	{
+		attack = floor(my_buffedstat($stat[Muscle]) * 0.25);
+		roll = 1;
+	}
+	else
+	{
+		attack = weapon_type(w) == $stat[Moxie] ? floor(my_buffedstat($stat[Moxie]) * 0.75) : my_buffedstat($stat[Muscle]);
+		roll = max(1.0, get_power(w) * 0.15);
+	}
+	float spread = 5 + floor(max(def - 200, 0.0) / 20);
+	as_shubLands = min(1.0, max(0.0, (attack - def + spread) / (2 * spread + 1)));
+	float z = (max(0.0, attack - def) + roll + numeric_modifier("Weapon Damage")) * (1 + numeric_modifier("Weapon Damage Percent") / 100);
+	if(z > 500)
+	{
+		z = 500 + floor((z - 500) ** 0.6);
+	}
+	return floor(z);
+}
+
+// his hit with Attack `atk` (wiki: Weapon Damage, monster damage: the top of his 20-25% roll)
+int as_shubDamage(float atk)
+{
+	float absorb = min(0.9, max(0.0, ((numeric_modifier("Damage Absorption") / 10) ** 0.5 - 1) / 10));
+	float raw = max(0.0, atk - my_buffedstat($stat[Moxie])) + 0.25 * atk - numeric_modifier("Damage Reduction");
+	return ceil(max(0.0, raw) * (1 - absorb));
+}
+
+// everything checked before entering, with the gear on; returns a reason it isn't safe, or ""
+string as_shubProblem()
+{
+	if(my_familiar() != $familiar[none])
+	{
+		return "a familiar is out (its attacks would anger him)";
+	}
+	foreach i, eff in AS_DAMAGE_EFFECTS
+	{
+		if(have_effect(eff) > 0)
+		{
+			return eff + " is active";
+		}
+	}
+	foreach mod in $strings[Damage Aura, Sporadic Damage Aura, Thorns, Sporadic Thorns]
+	{
+		if(numeric_modifier(mod) != 0)
+		{
+			return "your gear or effects have " + mod;
+		}
+	}
+	if(!is_wearing_outfit("Mer-kin Gladiatorial Gear"))
+	{
+		return "the Mer-kin Gladiatorial Gear isn't worn";
+	}
+	item[int] plan = as_shubDelevelPlan();
+	float factor = as_shubFactor(plan);
+	float def = 4000 * factor;
+	float atk = 4000 * factor + monster_level_adjustment();
+	int hit = as_shubHit(def);
+	if(hit <= 0 || as_shubLands <= 0)
+	{
+		item w = equipped_item($slot[weapon]);
+		string statText = w != $item[none] && weapon_type(w) == $stat[Moxie] ? "Moxie " + my_buffedstat($stat[Moxie]) + " (three quarters counts, ranged)"
+			: "Muscle " + my_buffedstat($stat[Muscle]);
+		return "your plain attacks wouldn't land: " + statText + " against his Defense of about " + floor(def)
+			+ (count(plan) > 0 ? " after " + count(plan) + " deleveler" + (count(plan) == 1 ? "" : "s") : "");
+	}
+	int killRounds = ceil(10000 / (hit * as_shubLands));
+	int delevelRounds = have_skill($skill[Ambidextrous Funkslinging]) ? (count(plan) + 1) / 2 : count(plan);
+	if(killRounds + delevelRounds > 25)
+	{
+		return "the kill would take about " + killRounds + " rounds (hits of about " + hit + ", landing " + round(100 * as_shubLands)
+			+ "% of the time): too long a fight";
+	}
+	int hpNeeded = my_mp() / 2 + delevelRounds * as_shubDamage(4000 + monster_level_adjustment()) + killRounds * as_shubDamage(atk);
+	if(my_maxhp() < hpNeeded)
+	{
+		return "he'd take about " + hpNeeded + " HP over the fight (" + killRounds + " rounds of hits of about " + as_shubDamage(atk)
+			+ " after " + count(plan) + " deleveler" + (count(plan) == 1 ? "" : "s") + ", plus half your MP as he wakes), and you have "
+			+ my_maxhp() + "; more Moxie, Damage Absorption, Damage Reduction or max HP would do it";
+	}
+	return "";
+}
+
+// heals while his next hit could finish you, then the delevelers, then plain attacks
+string as_shubFilter(int round, monster enemy, string text)
+{
+	int hit = as_shubDamage(monster_attack());
+	if(my_hp() <= hit * 3 / 2)
+	{
+		boolean[item] noneUsed;
+		item it = as_yogBiggestHealer(noneUsed);
+		if(it != $item[none])
+		{
+			//", none": exactly one item. Left alone, KoLmafia may add a second, such as a damaging one, which angers him
+			return "item " + it + ", none";
+		}
+	}
+	item[int] plan = as_shubFightPlan;
+	if(as_shubDelevelsUsed < count(plan))
+	{
+		item first = plan[as_shubDelevelsUsed];
+		as_shubDelevelsUsed += 1;
+		if(have_skill($skill[Ambidextrous Funkslinging]) && as_shubDelevelsUsed < count(plan))
+		{
+			item second = plan[as_shubDelevelsUsed];
+			as_shubDelevelsUsed += 1;
+			return "item " + first + ", " + second;
+		}
+		return "item " + first + ", none";
+	}
+	return "attack";
+}
+
+boolean as_shub()
+{
+	if(as_shubLost || as_shubBlocked || !as_deepcityOpen() || !get_property("isMerkinGladiatorChampion").to_boolean()
+		|| get_property("shubJigguwattDefeated").to_boolean())
+	{
+		return false;
+	}
+	string mode = as_setting("shub", "true");
+	if(mode == "false")
+	{
+		return false;
+	}
+	use_familiar($familiar[none]);
+	foreach i, eff in AS_DAMAGE_EFFECTS
+	{
+		if(have_effect(eff) > 0)
+		{
+			cli_execute("uneffect " + eff);
+		}
+	}
+	//attack with whichever stat hits harder: Muscle in melee, or three quarters of Moxie with a ranged weapon
+	boolean ranged = floor(my_buffedstat($stat[Moxie]) * 0.75) > my_buffedstat($stat[Muscle]);
+	string gear = "sea, 1 " + (ranged ? "moxie" : "muscle") + ", 0.5 weapon damage, 1 weapon damage percent, 0.5 moxie, 3 da, 2 dr, 0.3 hp, -1 ml, "
+		+ (ranged ? "-melee" : "melee") + ", +outfit Mer-kin Gladiatorial Gear, -familiar, -equip Pigsticker of Violence, "
+		+ "-equip spiky turtle shoulderpads, -equip plastic pumpkin bucket, -equip V for Vivala mask"
+		+ (available_amount($item[dark porquoise ring]) > 0 ? ", +equip dark porquoise ring" : "");
+	maximize(gear, false);
+	//delevelers within autosea_maxPrice, and only when the fight would be in reach with them
+	foreach it in AS_SHUB_DELEVEL
+	{
+		if(count(as_shubDelevelPlan()) >= AS_SHUB_DELEVEL_USES)
+		{
+			break;
+		}
+		if(item_amount(it) == 0 && as_unitCost(it) <= as_maxPrice())
+		{
+			as_acquire(AS_SHUB_DELEVEL_USES - count(as_shubDelevelPlan()), it);
+		}
+	}
+	restore_hp(my_maxhp());
+	string problem = as_shubProblem();
+	if(problem != "")
+	{
+		as_warn("Not fighting Shub-Jigguwatt yet: " + problem + ".");
+		as_shubBlocked = true;
+		return false;
+	}
+	//never missing or fumbling a plain attack (wiki: gremlin juice and a handful of hand chalk), when they're cheap enough
+	foreach it in $items[gremlin juice, handful of hand chalk]
+	{
+		effect eff = effect_modifier(it, "Effect");
+		if(eff != $effect[none] && have_effect(eff) == 0 && as_unitCost(it) <= as_maxPrice() && as_acquire(1, it))
+		{
+			use(1, it);
+		}
+	}
+	if(mode == "dryrun")
+	{
+		item[int] plan = as_shubDelevelPlan();
+		float factor = as_shubFactor(plan);
+		as_info("Shub-Jigguwatt dry run: ready. Hits of about " + as_shubHit(4000 * factor) + " landing " + round(100 * as_shubLands)
+			+ "% after " + count(plan) + " delevelers, his hits about " + as_shubDamage(4000 * factor + monster_level_adjustment())
+			+ ", with " + my_maxhp() + " HP. Set autosea_shub = true to fight.");
+		as_shubBlocked = true;
+		return false;
+	}
+	as_ensureFishy();
+	as_info("Entering the Mer-kin Temple to face Shub-Jigguwatt.");
+	string choiceScript = get_property("choiceAdventureScript");
+	set_property("choiceAdventureScript", "");
+	as_shubDelevelsUsed = 0;
+	as_shubFightPlan = as_shubDelevelPlan();
+	string page = visit_url("sea_merkin.php?action=temple");
+	if(page.contains_text("The temple is empty"))
+	{
+		set_property("choiceAdventureScript", choiceScript);
+		as_info("The Mer-kin Temple is empty: its boss is done for this ascension.");
+		as_shubBlocked = true;
+		return false;
+	}
+	//Temple choices 706 (In The Temple of Violence), 707 (Flex Your Pecs: his blessing), 708 (Don't Falter at the Altar)
+	//lead into the fight; 709 after it
+	for i from 1 to 4
+	{
+		if(handling_choice() && $ints[706, 707, 708] contains last_choice())
+		{
+			run_choice(1, false);	//the fight is run below with as_shubFilter, never your normal combat settings
+		}
+	}
+	if(current_round() > 0)
+	{
+		run_combat("as_shubFilter");
+	}
+	if(!handling_choice())
+	{
+		visit_url("choice.php");
+	}
+	if(handling_choice() && last_choice() == 709)
+	{
+		as_info("Finishing Shub-Jigguwatt off.");
+		run_choice(1);
+	}
+	set_property("choiceAdventureScript", choiceScript);
+	if(get_property("shubJigguwattDefeated").to_boolean() || available_amount(as_violenceItem()) > 0)
+	{
+		as_info("Shub-Jigguwatt is defeated.");
+		return true;
+	}
+	as_shubLost = true;
+	as_warn("The Shub-Jigguwatt fight didn't end in a win. Not trying again this run; check the CLI and session log.");
 	return true;
 }

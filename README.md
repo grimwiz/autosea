@@ -34,7 +34,7 @@ autosea bedtime  once the day's adventures are spent: a nightcap and rollover ge
 
 When a quest step can't get what it needs (no Meat for it, and no zone where it drops or a dolphin brings it), the quest waits on it and the remaining adventures are farmed as with `autosea farm`: pearls, sand dollars for a pearl map still to buy, then meat and stats. The same goes for any other hold-up short of the quest's end. There is always somewhere to go.
 
-How far the quest goes: `autosea farm` stops at the boot (Big Brother rescued; his shop sells the pearl zones' maps), and plain `autosea` at Mom, whose rescue is worth it for the levelling. Past that it carries on only for an item you don't own: your class's "of Hatred" piece (Yog-Urt) or the Pocket Square of Loathing (Dad Sea Monkee). Dad's Instant Karma alone isn't worth his turns: about 170 sea turns from Mom to Dad, about 0.06 Karma a turn against about 0.17 for ascending.
+How far the quest goes: `autosea farm` stops at the boot (Big Brother rescued; his shop sells the pearl zones' maps), and plain `autosea` at Mom, whose rescue is worth it for the levelling. Past that it carries on only for an item you don't own: your class's "of Hatred" piece (Yog-Urt), its "of Violence" piece (Shub-Jigguwatt) or the Pocket Square of Loathing (Dad Sea Monkee). Dad's Instant Karma alone isn't worth his turns: about 170 sea turns from Mom to Dad, about 0.06 Karma a turn against about 0.17 for ascending.
 
 You need to be level 11 (the Old Man won't talk to you before then), and the deeper zones expect a strong level-13+ character. Autosea equips underwater breathing for you and your familiar using KoLmafia's maximizer (`maximize sea`), so you need at least one way to breathe underwater (for example a fishbowl or a diving helmet).
 
@@ -62,6 +62,8 @@ Change these with `set autosea_<name> = <value>`.
 | `autosea_skatePark` / `autosea_sushiMat` | `true` | Do these optional steps |
 | `autosea_helmet` | `true` | Make an aerated diving helmet only if you have no other breathing hat (a Mer-kin mask is just as good). It crafts the rusty diving helmet if you hold all the parts, otherwise buys the cheaper of the helmet or the missing parts. `force` makes one anyway (for example to trade it to Grandma); `false` never does |
 | `autosea_dad` | `true` | Fight Dad Sea Monkee once you're ready (see below). `dryrun` checks and stops before entering; `false` never does |
+| `autosea_shub` | `true` | Fight Shub-Jigguwatt once you're ready (see the Gladiator route). `dryrun` checks and stops before entering; `false` never does |
+| `autosea_deepcityPath` | `auto` | `scholar`, `gladiator` or `none`. `auto` takes the Scholar route when your class's "of Hatred" piece is missing, else the Gladiator route when its "of Violence" piece is missing |
 | `autosea_abyssPace` | `true` | With the legendary seal-clubbing club, stop the Abyss for the day once its 10 daily kills are spent (see below) |
 | `autosea_debug` | `false` | Print every decision |
 
@@ -110,18 +112,29 @@ It stops once the dreadscroll and clues 1, 2, 5, 6 and 8 are known. Clues 3 and 
     about 33, so any healer covers a round. If gear that adds max HP (such as sea salt scrubs) would leave more HP than
     your healers can cover, it leaves that gear off;
   - makes sure it has a different healing item for every Suckrament round (each combat item works only once in the fight);
+  - buys the cheapest kinds of combat MP restorer until it holds three (within `autosea_maxPrice`), for after the Suckrament;
   - tops up MP.
 
   In the fight it heals each Suckrament round (healscroll, band-aid, red pixel potion, poultice and so on, never anything that deals damage), then kills her with your best spell. `autosea_yogUrt = dryrun` checks everything and stops before entering; `false` skips her. After a loss it won't try again that run.
 
+## The Gladiator route and Shub-Jigguwatt
+
+When you own your class's "of Hatred" piece but not its "of Violence" piece, `auto` takes the Gladiator route instead:
+
+- **The Colosseum door:** once an ascension autosea asks to be let in without the Gladiatorial Gear. Being turned away (no turn) is what lets the Gymnasium's locker appear.
+- **Mer-kin Gymnasium**, in any Mer-kin disguise (the Crappy Mer-kin Disguise from Grandma if you have no other), with +combat, which brings its locker ("Ators Gonna Ate") more often. The locker gives one item you don't hold: the headguard, thighguard, dragnet, switchblade or dodgeball. Autosea takes them all.
+- **Grandma** then makes the gladiator mask from the crappy mask and the headguard, and the tailpiece from the crappy tailpiece and the thighguard. These trades wait until the weapons are in, because the locker would hand out the headguard or thighguard again once you no longer hold them.
+- **Mer-kin Colosseum**, in the Gladiatorial Gear: 15 fights in order (balldodger, netdragger and bladeswitcher four times over, then their three champions). Autosea wields the weapon whose skills answer the next gladiator (the dragnet against balldodgers, the switchblade against netdraggers, the dodgeball against bladeswitchers), and uses the matching skill when the gladiator announces a special move in bold. Each skill unlocks after 5, 10 or 15 underwater critical hits with its weapon. While a bladeswitcher reflects your damage, it heals instead of hitting. The danger check judges only the gladiator that comes next. The suggested main stat is about 1,150.
+- **Shub-Jigguwatt** (10,000 HP, Attack and Defense 4,000). Any damage except a plain attack brings a lightning bolt, so autosea removes your familiar and every damage effect, refuses gear with a damage aura or thorns, and attacks with Muscle (or with a ranged weapon when three quarters of your Moxie is higher). It uses up to three delevelers that do no damage first (crayon shavings, electronics kits, rattler rattles; a dark porquoise ring doubles them), bought within `autosea_maxPrice` when you hold none, and gremlin juice and hand chalk. Before entering it works out from KoL's damage formulas how hard your attacks hit after his soft cap, how often they land, and whether your HP lasts the fight against his hits. If not, it says what's short and doesn't go in that run.
+
 ## Dad Sea Monkee
 
-The Temple's third boss drops the Pocket Square of Loathing and an Instant Karma. He's fought only for the Pocket Square: once you own one (inventory, closet, Hagnk's or display case), autosea never goes to him. He takes the Temple's one boss for the ascension, so autosea only fights him when the Scholar route isn't wanted (you own your class's "of Hatred" piece), once the seahorse has opened the Deepcity. You need:
+The Temple's third boss drops the Pocket Square of Loathing and an Instant Karma. He's fought only for the Pocket Square: once you own one (inventory, closet, Hagnk's or display case), autosea never goes to him. He takes the Temple's one boss for the ascension, so autosea only fights him when neither temple route is wanted (you own your class's "of Hatred" and "of Violence" pieces), once the seahorse has opened the Deepcity. You need:
 
 - all six Hobopolis spells, one per element: Awesome Balls of Fire (or Volcanometeor Showeruption), Snowclone, Eggsplosion, Raise Backup Dancer, Grease Lightning, Toynado (or Shrap);
-- six pieces of the Clothing of Loathing (Goggles, Stick-Knife, Scepter, Jeans, Treads, Belt), which need **150 of each base stat**;
+- six pieces of the Clothing of Loathing (Goggles, Stick-Knife, Scepter, Jeans, Treads, Belt), which need **150 of each base stat**. Each is smithed from a Hatred and a Violence piece. KoLmafia won't make them itself, so autosea smiths them on the crafting page (autokol's `smithManual`). It only does this when the pieces you hold complete all six, because smithing uses up both parts;
 - a way to breathe. The breathing only has to last through the Temple door, so autosea uses a water-breathing potion just before going in (one already running, or the cheapest of tempura air, ballast turtle, hyperinflated seal lung and pressurized potion of pneumaticity), which leaves every slot free for MP gear. Without one it wears makeshift SCUBA gear or an old SCUBA tank (buying the cheaper), or, with the Pocket Square, the aerated diving helmet in place of the Goggles;
-- enough maximum MP for 10 spells (1,200, less with Mana Cost reductions) **without buffs**, because his fight removes every buff. The Jeans give 500; autosea estimates the rest from what you're wearing.
+- enough maximum MP for 10 spells (1,200, less with Mana Cost reductions) **without buffs**, because his fight removes every buff. The Jeans give 500; autosea estimates the rest from what you're wearing. When it's short, autosea buys flat max MP gear for the slots the outfit leaves free, best MP per Meat first. It only buys when the whole set closes the gap within `autosea_maxPrice`.
 
 When only a base stat holds him back, autosea farms for it with the day's spare adventures. It stops farming once the stat is there and goes back to the quest.
 
@@ -229,7 +242,7 @@ When collecting is cheaper, autosea goes and gets the item, tracking the monster
 
 What it does:
 - Picks the zone and monster with the best chance, and tracks that monster.
-- Dresses for item drop. Where a zone needs it, the right disguise goes on first (the Scholar's Vestments for the Mer-kin Library).
+- Dresses for item drop. Where a zone needs it, the right disguise goes on first (the Scholar's Vestments for the Mer-kin Library, any Mer-kin disguise for the Elementary School and the Gymnasium). The School is how cheatsheets are collected once the mall has none.
 - Whistles back every copy a dolphin steals.
 - Stops at the turn limit, or when you run out of adventures.
 - Once it has a skill book, it learns the skill (`autosea_learnSkills = false` to keep the book instead).

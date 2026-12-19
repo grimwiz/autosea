@@ -1,12 +1,14 @@
 // autosea: Dad Sea Monkee, the Mer-kin Temple's third boss. He drops the Pocket Square of Loathing and an Instant Karma.
 //
-// The Temple gives one boss per ascension, so Dad only gets it when the Scholar route (Yog-Urt) isn't wanted. To be let
+// The Temple gives one boss per ascension, so Dad only gets it when neither the Scholar route (Yog-Urt) nor the Gladiator
+// route (Shub-Jigguwatt) is wanted. To be let
 // in you wear six pieces of the Clothing of Loathing, which takes the hat slot, so you breathe with a potion or SCUBA gear.
 // Every buff is removed as the fight starts and no items can be used in it. Dad is weak to one element each round; his
 // opening text says which, and KoLmafia decodes it (the "dad" command). The right 120-MP Hobopolis spell each round wins
 // by round 10, so it takes 10 casts of MP with no buffs. He hits for about a tenth of your HP every round.
 
 import <autosea/deepcity.ash>
+import <autokol/autokol_smith.ash>
 
 boolean as_dadLost = false;	//a lost or failed attempt: not again this run
 boolean as_dadBlocked = false;	//not ready, and said so: don't prepare again this run
@@ -41,13 +43,6 @@ string as_dadProblem()
 			return "no " + elem + " spell (" + spells + ")";
 		}
 	}
-	foreach it in AS_DAD_OUTFIT
-	{
-		if(autokol_heldAnywhere(it) == 0)
-		{
-			return "no " + it;
-		}
-	}
 	//the Loathing pieces need 150 of each base stat; buffs don't count
 	foreach st in $stats[Muscle, Mysticality, Moxie]
 	{
@@ -56,7 +51,170 @@ string as_dadProblem()
 			return "base " + st + " " + my_basestat(st) + "/150 for the Clothing of Loathing";
 		}
 	}
+	foreach it in AS_DAD_OUTFIT
+	{
+		if(autokol_heldAnywhere(it) == 0)
+		{
+			return "no " + it;
+		}
+	}
 	return "";
+}
+
+// The Clothing of Loathing is smithed from a Hatred and a Violence piece; KoLmafia marks those recipes manual, so create()
+// won't make them, and smithManual (autokol_smith.ash) does it on the crafting page. Only when it completes the six: a
+// smithed piece uses up both parts, which are worth keeping unless Dad can be fought. (The audit, 2026-12-19: Dad's outfit
+// was only checked for, never smithed.) True if anything was smithed.
+boolean as_dadSmith()
+{
+	loadRecipes();
+	item[int] toSmith;
+	foreach it in AS_DAD_OUTFIT
+	{
+		if(autokol_heldAnywhere(it) > 0)
+		{
+			continue;
+		}
+		int[item] parts = recipeParts(it);
+		if(count(parts) != 2)
+		{
+			return false;
+		}
+		foreach part in parts
+		{
+			if(autokol_heldAnywhere(part) == 0)
+			{
+				return false;	//can't complete the six
+			}
+		}
+		toSmith[count(toSmith)] = it;
+	}
+	boolean made = false;
+	foreach i, it in toSmith
+	{
+		string names = "";
+		foreach part in recipeParts(it)
+		{
+			if(have_equipped(part))
+			{
+				cli_execute("unequip " + part);
+			}
+			as_fetch(1, part);
+			names += (names == "" ? "" : " and the ") + part;
+		}
+		as_info("Smithing the " + it + " from the " + names + " for Dad Sea Monkee's outfit.");
+		if(!smithManual(it))
+		{
+			as_warn("Smithing the " + it + " didn't work; the crafting page's answer is in the session log.");
+			return made;
+		}
+		made = true;
+	}
+	return made;
+}
+
+record as_mpPick
+{
+	slot s;
+	item it;
+	float gain;
+	int price;
+};
+
+// MP gear for the slots the outfit and breathing gear leave free, best MP per Meat first, all of it within
+// autosea_maxPrice, and only when the plan covers the shortfall (the audit, 2026-12-19: the MP check stopped Dad, and
+// nothing raised the MP). Flat Maximum MP stays when his fight strips the buffs. True if anything was got.
+boolean as_dadMPGear(int shortfall)
+{
+	boolean[item] fixed;
+	foreach it in AS_DAD_OUTFIT
+	{
+		fixed[it] = true;
+	}
+	foreach it in $items[Pocket Square of Loathing, aerated diving helmet, makeshift SCUBA gear, old SCUBA tank]
+	{
+		fixed[it] = true;
+	}
+	float[slot] current;
+	foreach s in $slots[hat, back, shirt, pants, acc1, acc2, acc3]
+	{
+		item worn = equipped_item(s);
+		if(!(fixed contains worn) && (s != $slot[shirt] || have_skill($skill[Torso Awareness])))
+		{
+			current[s] = numeric_modifier(worn, "Maximum MP");
+		}
+	}
+	if(count(current) == 0)
+	{
+		return false;
+	}
+	//the best buy per free slot (accessories share one list)
+	as_mpPick[int] picks;
+	boolean[item] taken;
+	foreach s, now in current
+	{
+		slot kind = s == $slot[acc2] || s == $slot[acc3] ? $slot[acc1] : s;
+		item best = $item[none];
+		float bestRate = 0;
+		float bestGain = 0;
+		int bestPrice = 0;
+		foreach it in $items[]
+		{
+			if(it.to_slot() != kind || (taken contains it) || available_amount(it) > 0 || !is_tradeable(it) || !is_unrestricted(it) || !can_equip(it))
+			{
+				continue;
+			}
+			float gain = numeric_modifier(it, "Maximum MP") - now;
+			if(gain <= 0)
+			{
+				continue;
+			}
+			int price = historical_price(it);	//KoLmafia's recorded price, no mall search; as_acquire checks the real one
+			if(price <= 0 || price > as_maxPrice() || gain / price <= bestRate)
+			{
+				continue;
+			}
+			best = it;
+			bestRate = gain / price;
+			bestGain = gain;
+			bestPrice = price;
+		}
+		if(best != $item[none])
+		{
+			taken[best] = true;
+			picks[count(picks)] = new as_mpPick(s, best, bestGain, bestPrice);
+		}
+	}
+	sort picks by -value.gain / value.price;
+	float total = 0;
+	int cost = 0;
+	item[int] buys;
+	foreach i, p in picks
+	{
+		if(total >= shortfall)
+		{
+			break;
+		}
+		total += p.gain;
+		cost += p.price;
+		buys[count(buys)] = p.it;
+	}
+	if(total < shortfall || cost > as_maxPrice())
+	{
+		as_info("MP gear can't close Dad's gap of " + shortfall + " MP within autosea_maxPrice (" + as_maxPrice() + "): the best buys add "
+			+ floor(total) + " for " + cost + " Meat.");
+		return false;
+	}
+	boolean got = false;
+	foreach i, it in buys
+	{
+		if(as_acquire(1, it))
+		{
+			as_info("Got a " + it + " (+" + floor(numeric_modifier(it, "Maximum MP")) + " max MP) for Dad Sea Monkee's fight.");
+			got = true;
+		}
+	}
+	return got;
 }
 
 // MP needed: a Hobopolis spell every round for 10 rounds
@@ -235,7 +393,7 @@ boolean as_dadWanted()
 
 boolean as_dadSeaMonkee()
 {
-	if(as_dadLost || as_dadBlocked || as_dadDone() || !as_dadWanted() || !as_deepcityOpen() || as_deepcityPath() == "scholar")
+	if(as_dadLost || as_dadBlocked || as_dadDone() || !as_dadWanted() || !as_deepcityOpen() || as_deepcityPath() != "none")
 	{
 		return false;
 	}
@@ -245,6 +403,10 @@ boolean as_dadSeaMonkee()
 		return false;
 	}
 	string problem = as_dadProblem();
+	if(problem.contains_text(" of Loathing") && as_dadSmith())
+	{
+		problem = as_dadProblem();
+	}
 	if(problem != "")
 	{
 		as_info("Not fighting Dad Sea Monkee yet: " + problem + ".");
@@ -262,6 +424,11 @@ boolean as_dadSeaMonkee()
 	}
 	maximize("mp, 0.3 spell damage percent, 0.2 hp, -familiar" + gear, false);
 	int mp = as_dadUnbuffedMP();
+	if(mp < as_dadMPNeeded() && as_dadMPGear(as_dadMPNeeded() - mp))
+	{
+		maximize("mp, 0.3 spell damage percent, 0.2 hp, -familiar" + gear, false);
+		mp = as_dadUnbuffedMP();
+	}
 	if(mp < as_dadMPNeeded())
 	{
 		as_info("Not fighting Dad Sea Monkee yet: about " + mp + " maximum MP once his fight removes your buffs, and 10 spells need "

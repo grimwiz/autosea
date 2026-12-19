@@ -392,6 +392,10 @@ int as_worstDamage(location loc)
 	return worst;
 }
 
+// the one monster a zone will send next, when that's known (the Colosseum fights its gladiators in order); none = every
+// monster that can appear
+monster as_dangerMonster = $monster[none];
+
 // the survival check without any reporting
 boolean as_zoneSafeQuiet(location loc)
 {
@@ -399,7 +403,7 @@ boolean as_zoneSafeQuiet(location loc)
 	{
 		return true;
 	}
-	return !autokol_tooDangerous(loc, $monster[none], as_setting("dangerRounds", "4").to_int(), 0.9, true, false);
+	return !autokol_tooDangerous(loc, as_dangerMonster, as_setting("dangerRounds", "4").to_int(), 0.9, true, false);
 }
 
 boolean as_zoneIsSafe(location loc)
@@ -409,7 +413,7 @@ boolean as_zoneIsSafe(location loc)
 		return true;
 	}
 	as_lastUnsafeZone = loc;
-	return autokol_zoneSafe("autosea", loc, $monster[none], as_setting("dangerRounds", "4").to_int(), 0.9, true, false,
+	return autokol_zoneSafe("autosea", loc, as_dangerMonster, as_setting("dangerRounds", "4").to_int(), 0.9, true, false,
 		"More Moxie, HP or damage reduction will open it up. (set autosea_ignoreDanger = true to go anyway)");
 }
 
