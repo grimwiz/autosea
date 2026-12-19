@@ -184,6 +184,9 @@ string as_farmProfile(int i, location loc)
 		case 1: gear = as_dropTerms(loc, stats ? 0.15 : 0.5) + ", exp, 1 hp, 3 dr"; break;
 		default: gear = as_defensiveTerms() + ", 0.5 exp"; break;
 	}
+	//the class's damage terms, as autoscend's own statement has them (autokol_classDamageTerms): killing faster shortens
+	//each fight, which the danger check counts (autokol_monsterRounds)
+	gear += ", " + autokol_classDamageTerms();
 	//profiles 3-5: the defensive gear with the pearl's resistance capped lower (15, 12, 9: each 3 points is a sixtieth of
 	//a pearl a fight), so the most resistance that still leaves the zone safe is found; resistance gear often has no HP
 	//(autogrim, 2026-12-19: 1,208 HP in defensive gear, 243-363 at 18 resistance). Profile 6: the low weight of before.
