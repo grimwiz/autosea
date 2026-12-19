@@ -3,6 +3,7 @@
 // helpers shared with autokol and the other auto scripts (autokol's repo), such as the hoverboard's daily count
 import <autokol/autokol_common.ash>
 import <autokol/autokol_diet.ash>
+import <autokol/autokol_sell.ash>
 
 // ---------------------------------------------------------------- logging
 
@@ -764,6 +765,28 @@ void as_removeDebuffs()
 	}
 }
 
+// What an adventure dropped is sold by autokol's rules (autokol_sell.ash: the keep rules, listed in your store at 95% of
+// the mall's cheapest, or autosold), unless autosea_sellDrops is false (user, 2026-12-19: "tie autosea into the
+// selling/mall code, thats why we're losing money": autogrim held 9 pearls and sold nothing all day). Only what dropped:
+// a stock you built yourself is never touched.
+void as_sellDrops(int[item] before)
+{
+	if(!as_setting("sellDrops", "true").to_boolean())
+	{
+		return;
+	}
+	int[item] dropped;
+	foreach it, n in get_inventory()
+	{
+		if(n > before[it])
+		{
+			dropped[it] = n - before[it];
+		}
+	}
+	autokol_sellPrefix = "[autosea] ";
+	sellDrops(dropped);
+}
+
 boolean as_adv(location loc, string extraMaximize, string filter)
 {
 	if(as_inQuest && my_meat() < as_questMeatReserve())
@@ -822,6 +845,7 @@ boolean as_adv(location loc, string extraMaximize, string filter)
 		itemsBefore[it] = item_amount(it);
 	}
 	string dolphinBefore = get_property("dolphinItem");
+	int[item] heldBefore = get_inventory();
 	//Below a zone's recommended main stat KoL shows a warning instead of the adventure, and KoLmafia stops on it. Its
 	//"Adventure here anyway" button starts the fight, which adv1 then plays; whether the zone is safe is autosea's own
 	//danger check (user, 2026-12-16: "the kolmafia recommended stat barrier might be pessimistic"; autogrim then won 10
@@ -851,6 +875,7 @@ boolean as_adv(location loc, string extraMaximize, string filter)
 				as_dropsEarned += max(0, item_amount(it) - n) * as_saleValue(it);
 			}
 			as_recordTurn(loc, value / (my_turncount() - turnsBefore));
+			as_sellDrops(heldBefore);
 		}
 		if(get_property("dolphinItem") != "" && get_property("dolphinItem") != dolphinBefore)
 		{

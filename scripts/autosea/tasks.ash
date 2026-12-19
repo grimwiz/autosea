@@ -1129,8 +1129,11 @@ boolean as_chaseDolphin(location loc)
 	as_info("A dolphin stole your " + stolen + (dollars > 0 && !as_wanted(stolen) ? " (about " + dollars + " sand dollars)" : " (about " + value + " meat)") + ". Whistling it back.");
 	int before = item_amount(stolen);
 	int meatBefore = my_meat();
+	int[item] heldBefore = get_inventory();
 	use(1, $item[dolphin whistle]);
-	if(item_amount(stolen) > before)
+	boolean got = item_amount(stolen) > before;
+	as_sellDrops(heldBefore);
+	if(got)
 	{
 		//count the recovery as a turn in the zone it came from
 		as_dropsEarned += as_saleValue(stolen);
