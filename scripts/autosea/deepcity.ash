@@ -57,6 +57,59 @@ string as_schoolFilter(int round, monster enemy, string text)
 	return "";
 }
 
+// The Crappy Mer-kin Disguise, the School's disguise when there's no Gladiatorial Gear, from Grandma once she's freed
+// (KoLmafia's coinmasters, and the wiki's crappy Mer-kin mask page): the mask for an aerated diving helmet and 3 pristine
+// fish scales, the tailpiece for sea chaps, teflon swim fins and 3 pristine fish scales. The mask breathes underwater as
+// the helmet does; the fins' Better Diver is found again by the dive gear check (as_getDiveGear). User, 2026-12-19: "what
+// about the quest items, mask and trousers", after the School step had waited all day on "a Mer-kin disguise".
+boolean as_getCrappyDisguise()
+{
+	if(have_outfit("Crappy Mer-kin Disguise"))
+	{
+		return true;
+	}
+	if(as_monkeeStep() < 9 && get_property("questS02Monkees") != "finished")
+	{
+		return false;	//Grandma's shop opens when she's freed
+	}
+	coinmaster grandma = $coinmaster[Grandma Sea Monkey];
+	item mask = $item[crappy Mer-kin mask];
+	item tail = $item[crappy Mer-kin tailpiece];
+	item scale = $item[pristine fish scale];
+	int scales = (available_amount(mask) > 0 ? 0 : 3) + (available_amount(tail) > 0 ? 0 : 3);
+	if(!as_need(scales, scale, "the Crappy Mer-kin Disguise"))
+	{
+		return false;
+	}
+	if(available_amount(mask) == 0)
+	{
+		if(!as_need(1, $item[aerated diving helmet], "the crappy Mer-kin mask"))
+		{
+			return false;
+		}
+		as_info("Trading an aerated diving helmet and 3 pristine fish scales with Grandma for a crappy Mer-kin mask.");
+		retrieve_item(1, $item[aerated diving helmet]);	//it may be worn
+		buy(grandma, 1, mask);
+	}
+	if(available_amount(tail) == 0)
+	{
+		if(!as_need(1, $item[sea chaps], "the crappy Mer-kin tailpiece") || !as_need(1, $item[teflon swim fins], "the crappy Mer-kin tailpiece"))
+		{
+			return false;
+		}
+		as_info("Trading sea chaps, teflon swim fins and 3 pristine fish scales with Grandma for a crappy Mer-kin tailpiece.");
+		retrieve_item(1, $item[sea chaps]);
+		retrieve_item(1, $item[teflon swim fins]);
+		buy(grandma, 1, tail);
+	}
+	if(!have_outfit("Crappy Mer-kin Disguise"))
+	{
+		as_warn("Grandma's trades didn't give the Crappy Mer-kin Disguise (mask " + available_amount(mask) + ", tailpiece " + available_amount(tail) + ").");
+		return false;
+	}
+	return true;
+}
+
 // Raising Cane (teacher's lounge) gives the facecowl, then the waistrope. They only drop while the matching
 // Scholar's Vestments piece isn't in inventory, which is always true here: we only come for a missing piece.
 boolean as_schoolGear()
@@ -68,7 +121,7 @@ boolean as_schoolGear()
 	string disguise = "+outfit Mer-kin Gladiatorial Gear";
 	if(!have_outfit("Mer-kin Gladiatorial Gear"))
 	{
-		disguise = have_outfit("Crappy Mer-kin Disguise") ? "+outfit Crappy Mer-kin Disguise" : "";
+		disguise = as_getCrappyDisguise() ? "+outfit Crappy Mer-kin Disguise" : "";
 	}
 	if(disguise == "")
 	{
