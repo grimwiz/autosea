@@ -666,33 +666,54 @@ boolean as_need(int qty, item it, string why)
 
 // Sand dollars by clover (user, 2026-12-01: "using a 4 leaved clover in the merkin camp gives lots of sand dollars"):
 // Lucky! in the Mer-Kin Outpost is "A Drawer of Chests", 15-19 sand dollars in grimwiz's logs (about 5,000 Meat at 300
-// each) for a turn. Only the Hermit's clovers (3 a day, for a worthless item): the mall's cost about 33,000. Needs the
-// Outpost open (Grandpa found).
+// each) for a turn. The Hermit's clovers first (3 a day, for a worthless item, lost if not taken), then any clovers
+// already held (user, 2026-12-19: "use the clovers in inventory to collect dollars"); never the mall's, about 33,000
+// each. Needs the Outpost open (Grandpa found).
+
+// one 11-leaf clover from the Hermit, if today's aren't taken and it can be paid for without a crash
+boolean as_hermitClover()
+{
+	item clover = $item[11-leaf clover];
+	if(get_property("_cloversPurchased").to_int() >= 3)
+	{
+		return false;
+	}
+	//the Hermit takes a worthless item; with none held, KoLmafia buys chewing gum for one
+	int worthless = item_amount($item[worthless trinket]) + item_amount($item[worthless gewgaw])
+		+ item_amount($item[worthless knick-knack]);
+	//and without the Meat for that gum, hermit() aborts the script (user, 2026-12-19: "check for meat before
+	//trying the hermit")
+	item gum = $item[chewing gum on a string];
+	if(worthless == 0 && (as_meatCritical() || my_meat() < max(50, npc_price(gum))))
+	{
+		return false;
+	}
+	int held = item_amount(clover);
+	return hermit(1, clover) && item_amount(clover) > held;
+}
+
 void as_cloverSandDollars(int need)
 {
 	item clover = $item[11-leaf clover];
 	while(item_amount($item[sand dollar]) < need && can_adventure($location[The Mer-Kin Outpost])
-		&& get_property("_cloversPurchased").to_int() < 3 && my_adventures() > as_advReserve())
+		&& my_adventures() > as_advReserve())
 	{
 		int before = item_amount($item[sand dollar]);
 		if(have_effect($effect[Lucky!]) == 0)
 		{
-			//the Hermit takes a worthless item; with none held, KoLmafia buys chewing gum for one
-			int worthless = item_amount($item[worthless trinket]) + item_amount($item[worthless gewgaw])
-				+ item_amount($item[worthless knick-knack]);
-			//and without the Meat for that gum, hermit() aborts the script (user, 2026-12-19: "check for meat before
-			//trying the hermit")
-			item gum = $item[chewing gum on a string];
-			if(worthless == 0 && (as_meatCritical() || my_meat() < max(50, npc_price(gum))))
-			{
-				return;
-			}
 			int held = item_amount(clover);
-			if(!hermit(1, clover) || item_amount(clover) <= held)
+			if(as_hermitClover())
+			{
+				as_info("Using a Hermit's clover in the Mer-Kin Outpost for its drawer of sand dollars.");
+			}
+			else if(held > 0)
+			{
+				as_info("Using one of " + held + " clovers held in the Mer-Kin Outpost for its drawer of sand dollars.");
+			}
+			else
 			{
 				return;
 			}
-			as_info("Using a Hermit's clover in the Mer-Kin Outpost for its drawer of sand dollars.");
 			use(1, clover);
 		}
 		if(have_effect($effect[Lucky!]) == 0)
@@ -1669,7 +1690,7 @@ boolean as_pearlMaps()
 		as_pearlMapsTried = true;
 		return false;
 	}
-	//with the Outpost open, sand dollars come from drops and the Hermit's clovers (as_cloverSandDollars): when
+	//with the Outpost open, sand dollars come from drops and clovers, the Hermit's then held ones (as_cloverSandDollars): when
 	//today's are spent the map waits for drops (farmed after the pearls) rather than buying sand dollars from the mall,
 	//and is bought as soon as there are 50
 	as_cloverSandDollars(50);

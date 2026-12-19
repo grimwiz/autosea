@@ -203,7 +203,7 @@ Once Grandpa is found, autosea asks any of his stories you haven't heard yet (`a
 
 Before buying anything, autosea compares the mall price with the in-game ways to get it:
 - **NPC stores**, when one sells it to you.
-- **Big Brother**, for sand dollars. Sand dollars are themselves valued make-or-buy.
+- **Big Brother**, for sand dollars. Sand dollars are themselves valued make-or-buy. With the Mer-Kin Outpost open, a clover there gives its drawer of 15-19 sand dollars for a turn: the Hermit's 3 a day first, then any clovers you hold.
 - **Collecting it from sea monsters.** That costs the turns it takes (from drop rates and your item drop after the pressure penalty), times what those turns lose against your best farm zone.
 
 The collecting zone's own meat and drops count, so **farming and collecting happen together**:
