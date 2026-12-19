@@ -110,6 +110,40 @@ boolean as_getCrappyDisguise()
 	return true;
 }
 
+// A Mer-kin outfit piece from Grandma: its crappy piece plus a part (KoLmafia's coinmasters: the scholar mask from the
+// crappy mask and a facecowl, the tailpiece from the crappy tailpiece and a waistrope; the gladiator pieces from a
+// headguard and a thighguard). The crappy piece comes from as_getCrappyDisguise.
+boolean as_grandmaPiece(item piece, item crappy, item part)
+{
+	if(available_amount(piece) > 0)
+	{
+		return true;
+	}
+	if(available_amount(part) == 0 || (available_amount(crappy) == 0 && !as_getCrappyDisguise()))
+	{
+		return false;
+	}
+	retrieve_item(1, crappy);	//either may be worn
+	retrieve_item(1, part);
+	as_info("Trading a " + crappy + " and a " + part + " with Grandma for a " + piece + ".");
+	buy($coinmaster[Grandma Sea Monkey], 1, piece);
+	return available_amount(piece) > 0;
+}
+
+// The Scholar's Vestments, once the School has given the facecowl and waistrope (user, 2026-12-19: "it seems like you had
+// missed part of the sea chain"; autogrim held both and its Library step stopped on "needs the Mer-kin Scholar's
+// Vestments").
+boolean as_getScholarVestments()
+{
+	if(have_outfit("Mer-kin Scholar's Vestments"))
+	{
+		return true;
+	}
+	as_grandmaPiece($item[Mer-kin scholar mask], $item[crappy Mer-kin mask], $item[Mer-kin facecowl]);
+	as_grandmaPiece($item[Mer-kin scholar tailpiece], $item[crappy Mer-kin tailpiece], $item[Mer-kin waistrope]);
+	return have_outfit("Mer-kin Scholar's Vestments");
+}
+
 // Raising Cane (teacher's lounge) gives the facecowl, then the waistrope. They only drop while the matching
 // Scholar's Vestments piece isn't in inventory, which is always true here: we only come for a missing piece.
 boolean as_schoolGear()
@@ -284,7 +318,7 @@ boolean as_merkinLibrary()
 	{
 		return false;
 	}
-	if(!have_outfit("Mer-kin Scholar's Vestments"))
+	if(!as_getScholarVestments())
 	{
 		as_warn("The Mer-kin Library needs the Mer-kin Scholar's Vestments.");
 		return false;
