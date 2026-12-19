@@ -680,7 +680,10 @@ void as_cloverSandDollars(int need)
 			//the Hermit takes a worthless item; with none held, KoLmafia buys chewing gum for one
 			int worthless = item_amount($item[worthless trinket]) + item_amount($item[worthless gewgaw])
 				+ item_amount($item[worthless knick-knack]);
-			if(worthless == 0 && as_meatCritical())
+			//and without the Meat for that gum, hermit() aborts the script (user, 2026-12-19: "check for meat before
+			//trying the hermit")
+			item gum = $item[chewing gum on a string];
+			if(worthless == 0 && (as_meatCritical() || my_meat() < max(50, npc_price(gum))))
 			{
 				return;
 			}
