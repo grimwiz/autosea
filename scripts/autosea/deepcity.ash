@@ -976,7 +976,7 @@ boolean as_yogUrt()
 			as_acquire(1, it);
 		}
 	}
-	restore_mp(min(my_maxmp(), 200));
+	autokol_mpCheapest(min(my_maxmp(), 200));
 	restore_hp(my_maxhp());
 	string problem = as_yogProblem();
 	if(problem != "")

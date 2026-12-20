@@ -242,7 +242,7 @@ void as_maintainDefensiveBuffs()
 		}
 		if(my_mp() < mp_cost(sk))
 		{
-			restore_mp(mp_cost(sk));
+			autokol_mpCheapest(mp_cost(sk));
 		}
 		if(my_mp() >= mp_cost(sk))
 		{

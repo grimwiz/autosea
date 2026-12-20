@@ -2735,4 +2735,5 @@ void as_printStatus()
 		line(loc + " (" + as_pearlElement(loc) + ", resistance " + as_resistance(as_pearlElement(loc)) + ")", !as_pearlAvailable(loc));
 	}
 	print("Fishy: " + have_effect($effect[Fishy]) + " turns. Adventures: " + my_adventures() + ".", "blue");
+	autokol_storeReport();	// pearls are sold through the store (autokol_sell.ash)
 }

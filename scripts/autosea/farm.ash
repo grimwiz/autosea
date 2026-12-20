@@ -40,6 +40,14 @@ string as_expTerm(float weight)
 	return weight + " " + as_farmStat + " experience, " + weight + " " + as_farmStat + " experience percent";
 }
 
+// A farm turn's net worth in a zone: what a turn has brought in there (as_turnValue), or an estimate until farmed, less
+// what its fights cost in recovery now (autokol_zoneRecoveryCost: HP at the cheapest heal, spell MP at the cheapest MP).
+int as_netTurnValue(location loc)
+{
+	int earns = as_turnValueKnown(loc) ? as_turnValue(loc) : as_zoneEstimate(loc);
+	return earns - round(autokol_zoneRecoveryCost(loc, as_setting("dangerRounds", "4").to_int()));
+}
+
 as_farmZone[int] as_farmLadder()
 {
 	as_farmZone[int] ladder;
@@ -87,16 +95,21 @@ as_farmZone[int] as_farmLadder()
 	}
 	else
 	{
-		//the two best earners, best first: the Briniest Deepests (meat, and Fishbreath-only drops) and the Coral
-		//Corral (sea lassos). Ranked by what a turn has actually brought in there, or an estimate until farmed.
+		//the earners, best first: the Briniest Deepests (meat, and Fishbreath-only drops), the Coral Corral (sea lassos)
+		//and the Briny Deeps. Ranked by net earnings (user, 2026-12-20: "when choosing a farming zone the net cost
+		//matters"): what a turn has brought in there (or an estimate until farmed) less what its fights cost in recovery,
+		//calculated now from the fight model (as_netTurnValue), never recorded, so a zone that costs too much today is
+		//back in as we get stronger.
 		location[int] earners;
 		earners[0] = $location[The Briniest Deepests];
 		earners[1] = $location[The Coral Corral];
-		sort earners by -(as_turnValueKnown(value) ? as_turnValue(value) : as_zoneEstimate(value));
+		earners[2] = $location[The Briny Deeps];
+		sort earners by -as_netTurnValue(value);
 		foreach i, loc in earners
 		{
-			add(loc, 16);
+			add(loc, loc == $location[The Briny Deeps] ? 13 : 16);
 		}
+		return ladder;
 	}
 	add($location[The Briny Deeps], 13);
 	return ladder;

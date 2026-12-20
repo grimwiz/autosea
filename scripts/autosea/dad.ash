@@ -437,7 +437,7 @@ boolean as_dadSeaMonkee()
 		return false;
 	}
 	restore_hp(my_maxhp());
-	restore_mp(my_maxmp());
+	autokol_mpCheapest(my_maxmp());
 	if(my_mp() < as_dadMPNeeded())
 	{
 		as_warn("Not fighting Dad Sea Monkee: couldn't restore MP to " + as_dadMPNeeded() + " (have " + my_mp() + ").");
