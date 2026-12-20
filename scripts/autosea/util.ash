@@ -93,6 +93,10 @@ void as_takeOverSettings()
 	}
 	//never stop mid-run for a counter or an unexpected choice
 	autokol_override("dontStopForCounters", "true");
+	//autosea heals before every fight with the cheapest restorer (as_adv, autokol_recover). KoLmafia's own HP
+	//recovery between fights got there first with whatever its list held (2026-12-20 on autogrim: Walrus casts and
+	//juice bought at its 50% mark), so it is off while autosea runs and restored afterwards.
+	autokol_override("hpAutoRecovery", "-0.05");
 	//KoLmafia's recovery may otherwise sleep on the clan sofa or rest at the campground, which cost adventures
 	//(one MP top-up cost 7 turns). Free rests are kept.
 	foreach prop in $strings[hpAutoRecoveryItems, mpAutoRecoveryItems]
