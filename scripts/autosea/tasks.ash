@@ -234,7 +234,7 @@ as_source as_dropSource(item it)
 			continue;
 		}
 		//what a turn here earns besides this item
-		float earns = (as_turnValueKnown(loc) ? as_turnValue(loc) : as_zoneEstimate(loc)) - perFight * as_dropValue(it);
+		float earns = as_turnValue(loc) - perFight * as_dropValue(it);
 		float turns = (1 + recoveries) / perFight;	//each recovery is a whistle fight
 		int cost = round(turns * max(0.0, bestTurn - earns) + recoveries / perFight * as_whistleCost());
 		if(cost < best.cost)

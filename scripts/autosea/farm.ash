@@ -44,7 +44,7 @@ string as_expTerm(float weight)
 // what its fights cost in recovery now (autokol_zoneRecoveryCost: HP at the cheapest heal, spell MP at the cheapest MP).
 int as_netTurnValue(location loc)
 {
-	int earns = as_turnValueKnown(loc) ? as_turnValue(loc) : as_zoneEstimate(loc);
+	int earns = as_turnValue(loc);	// calculated now (as_turnValue)
 	return earns - round(autokol_zoneRecoveryCost(loc, as_setting("dangerRounds", "4").to_int()));
 }
 

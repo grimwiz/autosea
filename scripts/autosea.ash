@@ -216,6 +216,7 @@ void as_emptyStorage()
 void main(string... args)
 {
 	autokol_spellFilterOn = true;	//its fights use autokol_spellFilter, so the danger check counts that spell's rounds
+	autokol_seaZoneValueFn = "as_zoneEstimate";	//the diet's turn value: the sea zones' values calculated now, not remembered
 	//KoLmafia may pass "farm 50" as one argument or several; split it ourselves
 	string joined = "";
 	foreach i, a in args

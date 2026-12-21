@@ -447,28 +447,22 @@ string as_defensiveTerms()
 }
 
 // ---------------------------------------------------------------- what a turn earns, per zone
-// A running average (weight 0.2 for the newest) of what each adventure in a zone actually brought in: meat plus
-// the mall value of the items it dropped. Kept in autosea_zoneValue_<location id>. Paid buffs are only worth it
-// while they cost less than this, and farm mode prefers the zone where it's highest.
+// Calculated now from the zone's drops at our item and Meat drop (as_zoneEstimate), never remembered (user, 2026-12-21:
+// "i've vetoed remembered stats as dropping into an outdated hole"; the running average that was kept here dropped the
+// Coral Corral from 460 to 243 after 10 turns without its one-in-ten sea lasso, and the farm left it). Paid buffs are
+// only worth it while they cost less than this, and farm mode prefers the zone where it's highest.
+int as_zoneEstimate(location loc);
 int as_turnValue(location loc)
 {
-	string v = get_property("autosea_zoneValue_" + loc.to_int());
-	return v == "" ? as_setting("defaultTurnValue", "400").to_int() : v.to_int();
+	return as_zoneEstimate(loc);
 }
 
-boolean as_turnValueKnown(location loc)
-{
-	return get_property("autosea_zoneValue_" + loc.to_int()) != "";
-}
 
 int as_dropsEarned;	//mall value of the items farming turns brought in this session, for the farming report
 
 void as_recordTurn(location loc, int value)
 {
-	string v = get_property("autosea_zoneValue_" + loc.to_int());
-	int updated = v == "" ? value : round(0.8 * v.to_float() + 0.2 * value);
-	set_property("autosea_zoneValue_" + loc.to_int(), updated);
-	set_property("autosea_lastFarmZone", loc.to_string());
+	set_property("autosea_lastFarmZone", loc.to_string());	// what a turn earns is calculated, not recorded (as_turnValue)
 }
 
 // the best a turn is known to earn in the zones you farm: what spending adventures (drinks, food, spleen) and
