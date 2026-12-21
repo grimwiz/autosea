@@ -90,12 +90,10 @@ int as_pearlFightsLeft(location loc)
 
 int as_pearlValue()
 {
+	//its autosell (11,037), not the mall's price (user, 2026-12-21: "pearls are mostly used to sell during an
+	//ascention", "it sells mostly on autosell. price it as such")
 	int value = as_setting("pearlValue", "0").to_int();
-	if(value <= 0)
-	{
-		value = mall_price($item[unblemished pearl]);
-	}
-	return value > 0 ? value : 80000;
+	return value > 0 ? value : autosell_price($item[unblemished pearl]);
 }
 
 // what the next fight in this zone is worth towards today's pearl. Grows as progress builds,
@@ -200,20 +198,19 @@ boolean as_worthBuff(int costPerTurn, location loc)
 	return false;
 }
 
-// maximizer terms that push the zone's element resistance up to the useful cap, weighted by what a point is worth a turn:
-// each 3 points add a sixtieth of a pearl to every fight (clamp(floor(resistance / 3), 1, 6)), so a point is worth
-// pearl value / 180 Meat a fight, in the same Meat-a-turn units as the drop terms (as_dropTerms). User, 2026-12-19: "the
-// farming gear getting pearls should value resist, it changes how many turns to acquire": at the old weight of 10,
-// autogrim farmed pearls at 7 resistance (30 fights a pearl) wearing a nurse's hat while holding an orange peel hat and
-// a shark jumper (+3 all each).
+// the gain hint for the zone's element resistance up to the useful cap: each 3 points add a sixtieth of a pearl to every
+// won fight (clamp(floor(resistance / 3), 1, 6)), so a point is worth pearl value / 180 Meat a fight. autokol's gear
+// value (autokol_gearStatement) counts it only on a won fight and at most 20 a point (user, 2026-12-21: "no resist
+// weighting above 20"): at 383 a point it put a +2 hot resistance gun on autogrim over a +200% spell damage staff, and
+// it lost the Marinara Trench fight. User, 2026-12-19: "the farming gear getting pearls should value resist".
 string as_pearlGear(location loc)
 {
 	if(!as_pearlAvailable(loc))
 	{
 		return "";
 	}
-	float weight = max(10.0, as_pearlValue() / 180.0);
-	return to_string(weight, "%.0f") + " " + as_pearlElement(loc).to_string() + " resistance " + as_pearlTarget() + " max";
+	float weight = as_pearlValue() / 180.0;
+	return "gain " + to_string(weight, "%.1f") + " " + as_pearlElement(loc).to_string() + " resistance " + as_pearlTarget() + "max";
 }
 
 // top up resistance with potions that use no stomach, liver or spleen: owned ones first, then cheap mall ones

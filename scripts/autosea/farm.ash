@@ -150,26 +150,18 @@ boolean as_farmEquip()
 }
 
 // never farmed: trophyfish (Brinier Deepers), mine crabs (Wreck), quest zones with poor drops
+// The farm's gear hints for autokol's gear value (autokol_wearFor): the zone's Meat, items and Better Diver priced in
+// Meat (as_dropTerms), and experience as a need unless farming Meat. No forced pieces since 2026-12-21: the Mer-kin
+// begsign and the aquamariner's jewellery count for their Meat Drop and Better Diver like anything else (user: "there
+// must never be such an overwhelming bias").
 string as_farmGear()
 {
-	string gear = as_setting("farmMaximize", "meat, 1.5 mainstat, 0.5 hp, 2 dr");
+	string gear = as_setting("farmMaximize", "");
+	string drops = as_dropTerms(my_location(), 1.0);
+	if(drops != "") gear += (gear == "" ? "" : ", ") + drops;
 	if(as_farmGoal() != "meat" && !gear.contains_text("exp"))
 	{
-		gear += ", " + as_expTerm(2);	//more stats per fight
-	}
-	//Better Diver and meat drop; the maximizer doesn't value Better Diver on its own
-	foreach it in $items[aquamariner's necklace, aquamariner's ring]
-	{
-		if(available_amount(it) > 0 && can_equip(it))
-		{
-			gear += ", +equip " + it;
-		}
-	}
-	//Mer-kin begsign: +40% Meat Drop underwater, off-hand, usually ~100 meat in the mall
-	if(as_farmGoal() != "stats" && (available_amount($item[Mer-kin begsign]) > 0 || as_acquire(1, $item[Mer-kin begsign]))
-		&& can_equip($item[Mer-kin begsign]))
-	{
-		gear += ", +equip Mer-kin begsign";
+		gear += (gear == "" ? "" : ", ") + as_expTerm(2);	//more stats per fight
 	}
 	return gear;
 }
@@ -183,47 +175,20 @@ void as_farmFamiliar()
 	}
 }
 
-// Gear profiles from most profitable to most defensive. For each zone the first profile that passes the
-// survival check is used, so an easy zone gets meat gear and a hard one gets HP and damage reduction.
-// Re-chosen whenever the zone is re-picked (every 10 adventures), so it drifts back to greedy as you grow.
+// Gear for a farm zone: autokol's gear value (autokol_wearFor) on the zone's drops priced in Meat, experience as a need,
+// and the pearl's resistance while today's pearl is still there; the fight model prices survival and damage and keeps
+// any one term from taking over. Profile 1 is the same with no gains (survival first) if the zone isn't safe in profile
+// 0. Until 2026-12-21 there were seven profiles of fixed weights, and the first one the danger check passed was worn.
 string as_farmProfile(int i, location loc)
 {
-	set_location(loc);	//the maximizer judges drops against this zone's pressure penalty (and your better diver gear)
+	set_location(loc);	//drops are judged against this zone's pressure penalty (and your better diver gear)
 	boolean stats = as_farmGoal() == "stats";
-	string gear;
-	switch(i)
+	string gear = i == 0 ? as_dropTerms(loc, stats ? 0.25 : 1.0) : as_defensiveTerms();
+	string exp = as_expTerm(stats ? 3 : 2);
+	gear += (gear == "" ? "" : ", ") + exp;
+	if(i == 0 && as_pearlAvailable(loc))
 	{
-		case 0: gear = as_dropTerms(loc, stats ? 0.25 : 1.0) + ", " + as_expTerm(stats ? 3 : 2); break;
-		case 1: gear = as_dropTerms(loc, stats ? 0.15 : 0.5) + ", exp, 1 hp, 3 dr"; break;
-		default: gear = as_defensiveTerms() + ", 0.5 exp"; break;
-	}
-	//the class's damage terms, as autoscend's own statement has them (autokol_classDamageTerms): killing faster shortens
-	//each fight, which the danger check counts (autokol_monsterRounds)
-	gear += ", " + autokol_classDamageTerms();
-	//profiles 3-5: the defensive gear with the pearl's resistance capped lower (15, 12, 9: each 3 points is a sixtieth of
-	//a pearl a fight), so the most resistance that still leaves the zone safe is found; resistance gear often has no HP
-	//(autogrim, 2026-12-19: 1,208 HP in defensive gear, 243-363 at 18 resistance). Profile 6: the low weight of before.
-	int pearlCap = i == 3 ? 15 : i == 4 ? 12 : i == 5 ? 9 : as_pearlTarget();
-	boolean lowPearl = i >= 6;
-	if(gear.starts_with(", "))
-	{
-		gear = gear.substring(2);
-	}
-	//Mer-kin begsign: +40% Meat Drop underwater, worth buying only where meat matters more than items
-	float netItem = numeric_modifier("Item Drop") + as_zonePenalty(loc);
-	if(i == 0 && !stats && as_zoneBaseMeat(loc) / 100 >= as_zoneItemSlope(loc, netItem)
-		&& (available_amount($item[Mer-kin begsign]) > 0 || as_acquire(1, $item[Mer-kin begsign])) && can_equip($item[Mer-kin begsign]))
-	{
-		gear += ", +equip Mer-kin begsign";
-	}
-	if(as_pearlAvailable(loc))
-	{
-		string pearl = as_pearlGear(loc).replace_string(" resistance " + as_pearlTarget() + " max", " resistance " + min(pearlCap, as_pearlTarget()) + " max");
-		if(lowPearl)
-		{
-			pearl = "10 " + as_pearlElement(loc).to_string() + " resistance " + as_pearlTarget() + " max";
-		}
-		gear += ", " + pearl;
+		gear += ", " + as_pearlGear(loc);
 	}
 	return gear;
 }
@@ -246,7 +211,7 @@ boolean as_farmEquipFor(location loc)
 	else
 	{
 		ok = false;
-		for i from 0 to 6
+		for i from 0 to 1
 		{
 			string gear = as_farmProfile(i, loc);
 			if(!as_equipForSea(gear))
@@ -475,12 +440,13 @@ void as_farmMeatOnLand(int target)
 	{
 		while(my_meat() < target && as_haveAdventures() && !as_turnLimitReached())
 		{
-			string expr = "meat, 0.5 hp, 2 dr";
+			//autokol's gear value on the Meat zone's drops (autokol_wearFor), not fixed weights
+			string expr = as_dropTerms($location[The Middle Chamber], 1.0);
 			if(autokol_hoverboardTerm() != "")
 			{
-				expr += ", " + autokol_hoverboardTerm();	//done its 40 adventures today (autokol_common.ash)
+				expr += (expr == "" ? "" : ", ") + autokol_hoverboardTerm();	//done its 40 adventures today (autokol_common.ash)
 			}
-			maximize(expr, false);
+			autokol_wearFor("autosea", $location[The Middle Chamber], $monster[none], expr);
 			int rounds = as_setting("dangerRounds", "4").to_int();
 			location zone = $location[none];
 			int hardest = 0;
@@ -508,7 +474,8 @@ void as_farmMeatOnLand(int target)
 				as_info("Can't heal; farming Meat in " + zone + " on " + my_hp() + "/" + my_maxhp() + " HP, up to " + target + ".");
 			}
 			autokol_hoverboardCount();
-			if(!adv1(zone, -1, "") || (get_property("_lastCombatLost").to_boolean() && current_round() == 0))
+			set_property("_lastCombatLost", "false");	//this turn's fight only (as_advGo)
+			if(!adv1(zone, -1, "autokol_spellFilter") || (get_property("_lastCombatLost").to_boolean() && current_round() == 0))
 			{
 				as_warn("The fight in " + zone + " didn't go through or was lost; stopping the Meat farm.");
 				break;
@@ -658,4 +625,5 @@ void as_farm(int turns)
 	as_info("Farmed " + (my_turncount() - startTurns) + " turns: " + meat + " meat and items worth about " + drops
 		+ " (" + ((meat + drops) / spent) + "/turn), " + subs + " substats (" + (subs / spent) + "/turn). "
 		+ "Meat includes anything bought for Fishy; items are at mall price.");
+	autokol_logStats("autosea", "after farming");
 }

@@ -4,6 +4,7 @@
 import <autokol/autokol_common.ash>
 import <autokol/autokol_diet.ash>
 import <autokol/autokol_sell.ash>
+import <autokol/autokol_upgrade.ash>
 
 // ---------------------------------------------------------------- logging
 
@@ -35,9 +36,9 @@ int as_advReserve()
 
 string as_maximizeExtra()
 {
-	//extra maximizer terms. "sea" is always added. Sea monsters hit hard, so the default also values
-	//Moxie (dodging), HP and damage reduction, not just the stat you fight with.
-	return as_setting("maximize", "mainstat, moxie, 0.5 hp, 3 dr");
+	//your own extra maximizer terms (autosea_maximize), as needs for autokol's gear value (autokol_wearFor). Since
+	//2026-12-21 survival and damage are priced by the fight model, not fixed weights here.
+	return as_setting("maximize", "");
 }
 
 // an item that must sit in the main weapon slot (the skate blade does nothing in the off-hand; a gladiator weapon in training)
@@ -289,30 +290,6 @@ boolean as_buyScubaTank()
 	return available_amount(tank) > 0;
 }
 
-// Better Diver is scored in every sea zone's gear (user, 2026-12-18: "all sea zones should score better diver in
-// equipment choices"). Each point takes one off the zone's pressure penalty, which autosea counts against item and Meat
-// drop alike (as_zoneEstimate), so a point is worth the expression's item and meat weights together (1 if it has
-// neither), up to the penalty. KoLmafia's maximizer doesn't count it on its own: autogrim's aquamariner's ring stayed
-// off in the Coral Corral on 2026-12-18.
-string as_diveTerm(location loc, string expr)
-{
-	int penalty = to_int(0 - numeric_modifier("Loc:" + loc, "Item Drop Penalty"));
-	if(penalty <= 0 || expr.to_lower_case().contains_text("better diver"))
-	{
-		return "";
-	}
-	float weight = 0;
-	foreach i, term in split_string(expr.to_lower_case(), ",")
-	{
-		matcher m = create_matcher("^\\s*([0-9.]*)\\s*(item|meat)( drop)?\\s*$", term);
-		if(m.find())
-		{
-			weight += m.group(1) == "" ? 1 : m.group(1).to_float();
-		}
-	}
-	return to_string(max(1.0, weight), "%.1f") + " better diver " + penalty + " max";
-}
-
 boolean as_equipForSea(string extra)
 {
 	//a gladiator weapon left from training comes off with a fresh maximize once training no longer wants it
@@ -323,6 +300,9 @@ boolean as_equipForSea(string extra)
 		as_wieldMainWeapon();	//on top of the caller's gear (a farm outfit)
 		return true;
 	}
+	//autokol's gear value (autokol_wearFor): survival and damage priced by the fight model, the caller's terms as hints
+	//(user, 2026-12-21: "put this into a shared autokol function and remove the 11-ish specific tunings, replacing them
+	//with hints given to the shared function"). Callers set_location the zone first.
 	string expr = "sea";
 	if(as_maximizeExtra() != "")
 	{
@@ -336,16 +316,11 @@ boolean as_equipForSea(string extra)
 	{
 		expr += ", " + extra;
 	}
-	string dive = as_diveTerm(my_location(), expr);	//callers set_location the zone first
-	if(dive != "")
-	{
-		expr += ", " + dive;
-	}
-	as_debug("maximize " + expr);
-	maximize(expr, false);
+	as_debug("gear hints " + expr);
+	autokol_wearFor("autosea", my_location(), $monster[none], expr);
 	if(!as_canBreatheUnderwater() && available_amount($item[old SCUBA tank]) == 0 && as_buyScubaTank())
 	{
-		maximize(expr, false);
+		autokol_wearFor("autosea", my_location(), $monster[none], expr + ", +equip old SCUBA tank");
 	}
 	as_wieldMainWeapon();
 	if(as_canBreatheUnderwater() && !as_familiarCanBreatheUnderwater() && my_familiar() != $familiar[none])
@@ -376,6 +351,7 @@ location as_lastUnsafeZone = $location[none];
 // lose Meat; the 2,000 kept pays for the Fishy and healing the farm needs to start.
 boolean as_inQuest = false;		// on while the quest runs (as_questLoop)
 boolean as_meatShort = false;	// a quest adventure was refused for Meat: the quest loop farms Meat
+int as_meatShortTarget = 0;		// and the Meat a quest purchase needs on top of the reserve, when that was what was short
 boolean as_cantHeal = false;	// as_adv found HP too low and couldn't restore it (no MP, no Meat)
 // the caller knows the next adventure isn't a fight, so the danger check is skipped: Lucky! in the Mer-Kin Outpost is
 // the "A Drawer of Chests" non-combat (user, 2026-12-17: "the danger check should not trigger on a clover turn"; on
@@ -425,13 +401,32 @@ boolean as_zoneSafeQuiet(location loc)
 	return !autokol_tooDangerous(loc, as_dangerMonster, as_setting("dangerRounds", "4").to_int(), 0.9, true, false);
 }
 
+// autokol's upgrade check (autokol_upgradeFor: its budget and rules), scoring gear by what autosea wears, with needs on
+// top: on 2026-12-20 autogrim had 541,910 Meat and skipped the Mer-kin Library as too dangerous on every try, while
+// nothing bought the Moxie, HP or damage reduction the skip asked for. At most once every 10 turns, as autokol's own.
+int as_lastUpgradeTurn = -999;
+
+void as_upgradeCheck(string needs, string why)
+{
+	if(my_turncount() - as_lastUpgradeTurn < 10 || as_meatCritical())
+	{
+		return;
+	}
+	as_lastUpgradeTurn = my_turncount();
+	as_info("Running autokol's upgrade check (" + why + ").");
+	autokol_upgradeFor(autokol_gearStatement(my_location(), $monster[none], "sea" + (as_maximizeExtra() == "" ? "" : ", " + as_maximizeExtra()), autokol_attackMode), needs);
+}
+
 boolean as_zoneIsSafe(location loc)
 {
 	if(as_zoneSafeQuiet(loc))
 	{
 		return true;
 	}
+	if(as_lastUnsafeZone != loc) autokol_logStats("autosea", loc + " too dangerous");	//once a zone, not each ladder check
 	as_lastUnsafeZone = loc;
+	//what the skip below asks for, weighted again on top of the sea statement's own defence
+	as_upgradeCheck("moxie, 0.5 hp, 3 dr", loc + " is too dangerous");
 	return autokol_zoneSafe("autosea", loc, as_dangerMonster, as_setting("dangerRounds", "4").to_int(), 0.9, true, false,
 		"More Moxie, HP or damage reduction will open it up. (set autosea_ignoreDanger = true to go anyway)");
 }
@@ -445,10 +440,10 @@ string as_progressMarker()
 		+ "|" + get_property("questS02Monkees") + "|" + get_property("momSeaMonkeeProgress") + "|" + get_property("skateParkStatus");
 }
 
-// gear weights that put survival first
+// gear that puts survival first: autokol's gear value with no gains (autokol_wearFor's "defensive" flag)
 string as_defensiveTerms()
 {
-	return as_setting("defensiveMaximize", "2 hp, 6 dr, 2 moxie");
+	return as_setting("defensiveMaximize", "defensive");
 }
 
 // ---------------------------------------------------------------- what a turn earns, per zone
@@ -721,8 +716,11 @@ int as_zoneEstimate(location loc)
 	return round(as_zoneBaseMeat(loc) * max(0.0, 1 + netMeat / 100) + as_zoneItemValue(loc, netItem));
 }
 
-// maximizer terms weighting meat and item drop by what each is worth in this zone. One maximizer point
-// is roughly one meat a turn, scaled by autosea_dropWeight.
+// gain hints for autokol's gear value: what a % of Meat and of item drop is worth a turn in this zone, in Meat, scaled
+// by autosea_dropWeight; and Better Diver, each point taking one off the zone's pressure penalty on both (so worth the
+// two together, up to the penalty), which the maximizer doesn't count on its own (autogrim's aquamariner's ring stayed
+// off in the Coral Corral on 2026-12-18). It was a separate term on every sea maximize until 2026-12-21, counting the
+// drops twice (user: "autosea dive gear overlaps the autosea farm gear").
 string as_dropTerms(location loc, float scale)
 {
 	scale *= as_setting("dropWeight", "1").to_float();
@@ -732,11 +730,16 @@ string as_dropTerms(location loc, float scale)
 	string terms = "";
 	if(meatWeight >= 0.1)
 	{
-		terms += to_string(meatWeight, "%.1f") + " meat";
+		terms += "gain " + to_string(meatWeight, "%.1f") + " meat";
 	}
 	if(itemWeight >= 0.1)
 	{
-		terms += (terms == "" ? "" : ", ") + to_string(itemWeight, "%.1f") + " item";
+		terms += (terms == "" ? "" : ", ") + "gain " + to_string(itemWeight, "%.1f") + " item";
+	}
+	int penalty = to_int(0 - numeric_modifier("Loc:" + loc, "Item Drop Penalty"));
+	if(penalty > 0 && meatWeight + itemWeight >= 0.1)
+	{
+		terms += (terms == "" ? "" : ", ") + "gain " + to_string(meatWeight + itemWeight, "%.1f") + " better diver " + penalty + "max";
 	}
 	return terms;
 }
@@ -817,6 +820,20 @@ void as_fightReset();	//tasks.ash
 // gladiator weapon and attacks with it (as_gladiatorTrainee, as_trainFilter in tasks.ash)
 string as_trainInner = "";
 boolean as_advGo(location loc, string extraMaximize, string filter);
+boolean as_worthBuff(int costPerTurn, location loc);
+
+// autokol's stat potions (autokol_statBuffs, user 2026-12-20: "enable the 'best six' plan"), only when progress has stopped:
+// the quest's zone is too dangerous even in defensive gear (user: "this would be good for an 'oh dear, we're not making
+// progress' state - where the only quests are for zones which are too hard"). Farming picks safe zones and goes unbuffed.
+// All six at their cap must still cost less a turn than the zone earns with the paid buffs already running (as_worthBuff).
+void as_statBuffs(location loc)
+{
+	if(!as_inQuest || as_zoneSafeQuiet(loc)) return;
+	if(as_worthBuff(AUTOKOL_STAT_BUFF_TURN_CAP * count(AUTOKOL_STAT_POTIONS), loc))
+	{
+		autokol_statBuffs("autosea");
+	}
+}
 
 boolean as_adv(location loc, string extraMaximize, string filter)
 {
@@ -877,6 +894,10 @@ boolean as_advGo(location loc, string extraMaximize, string filter)
 	{
 		as_equipForSea(extraMaximize + (extraMaximize == "" ? "" : ", ") + autokol_hoverboardTerm());
 	}
+	if(!as_noFightTurn && !as_fightPlanned)
+	{
+		as_statBuffs(loc);	//stuck on a quest zone that's too dangerous: the stat potions, then the check again
+	}
 	if(!as_noFightTurn && !as_fightPlanned && !as_zoneIsSafe(loc))
 	{
 		return false;
@@ -912,6 +933,12 @@ boolean as_advGo(location loc, string extraMaximize, string filter)
 		visit_url("adventure.php?action=ignorewarning&whichzone=" + loc.id);
 	}
 	autokol_hoverboardCount();
+	//a fight with no plan of its own gets autokol's spell choice (autokol_spellFilter), not SimpleSmack's cheapest
+	if(filter == "") filter = "autokol_spellFilter";
+	if(filter == "as_trackFilter") filter = "as_trackSpellFilter";
+	//KoLmafia only sets this at a fight's end, so a non-combat would still read the last fight's loss (2026-12-21: a Trench
+	//non-combat after a Library loss stopped farming the Trench)
+	set_property("_lastCombatLost", "false");
 	boolean ok = adv1(loc, -1, filter);
 	if(!ok && as_progressMarker() == before && !(as_warningAcknowledged contains loc))
 	{

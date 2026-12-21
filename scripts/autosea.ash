@@ -157,7 +157,8 @@ void as_questLoop()
 				as_info("Meat is short and adventures are low; stopping for today.");
 				return;
 			}
-			int target = 2 * as_questMeatReserve();
+			int target = max(2 * as_questMeatReserve(), as_meatShortTarget);
+			as_meatShortTarget = 0;
 			as_info("Farming Meat from " + my_meat() + " up to " + target + ", then back to the quest.");
 			int farmed = my_turncount();
 			as_farmMeat(target);
@@ -214,6 +215,7 @@ void as_emptyStorage()
 
 void main(string... args)
 {
+	autokol_spellFilterOn = true;	//its fights use autokol_spellFilter, so the danger check counts that spell's rounds
 	//KoLmafia may pass "farm 50" as one argument or several; split it ourselves
 	string joined = "";
 	foreach i, a in args
@@ -301,6 +303,8 @@ void main(string... args)
 	try
 	{
 		as_useStill();	//a daily chore with no turns: done first so a stop later on doesn't skip it
+		as_upgradeCheck("", "start");
+		autokol_logStats("autosea", "start");
 		while(true)
 		{
 			boolean questAgain = false;		//a farm reached what the quest was waiting for: quest before farming more
@@ -414,6 +418,7 @@ void main(string... args)
 			as_info("Stopped at turn " + my_turncount() + " (autosea with a turn limit), level " + my_level() + ", with "
 				+ my_adventures() + " adventures left.");
 		}
+		autokol_logStats("autosea", "stop");
 		if(as_stopReason == "")
 		{
 			as_bedtime();	//a nightcap and rollover gear once the day's adventures are spent

@@ -57,7 +57,7 @@ string as_schoolFilter(int round, monster enemy, string text)
 	{
 		return "skill Transcendent Olfaction";
 	}
-	return "";
+	return autokol_spellFilter(round, enemy, text);
 }
 
 // The Crappy Mer-kin Disguise, the School's disguise when there's no Gladiatorial Gear, from Grandma once she's freed
@@ -266,7 +266,7 @@ string as_libraryFilter(int round, monster enemy, string text)
 {
 	if(item_amount($item[Mer-kin dreadscroll]) == 0 || round > 1)
 	{
-		return "";
+		return autokol_spellFilter(round, enemy, text);
 	}
 	//the healscroll heals the monster, so it goes first; the killscroll finishes most Mer-kin outright
 	if(!as_clueKnown(2) && item_amount($item[Mer-kin healscroll]) > 0)
@@ -277,7 +277,9 @@ string as_libraryFilter(int round, monster enemy, string text)
 	{
 		return "item Mer-kin killscroll";
 	}
-	return "";
+	//the rest of the fight is autokol's spell choice: handed back, SimpleSmack melee'd a researcher for 1 a round and lost
+	//(autogrim, 2026-12-21, turns 3480-3481)
+	return autokol_spellFilter(round, enemy, text);
 }
 
 // The scrolls for clues 2 and 5 are a 10% drop from one Library monster, and a combat script may have used up
@@ -548,10 +550,20 @@ int[item] AS_YOG_HEALERS = {
 	$item[cast]: 15
 };
 
-// cheap healers to buy when the ones you own can't cover the Suckrament (or leave too little for the kill), cheapest
-// first: the small ones suit the Mer-kin gutgirdle's ~27-a-round loss and keep the full-HP ones for the kill
-item[int] AS_YOG_BUY = {$item[New Age healing crystal], $item[palm-frond fan], $item[cartoon heart], $item[green pixel potion],
-	$item[scented massage oil], $item[sew-on bandage]};
+// The healers to buy when the ones you own can't cover the Suckrament (or leave too little for the kill): every kind
+// in AS_YOG_HEALERS, cheapest first, within autosea_maxPrice. A short fixed list left autogrim at 2 of 5 rounds covered for
+// days (2026-12-21: only two of its six restored the 483 a round needed without the gutgirdle).
+item[int] as_yogBuyList()
+{
+	item[int] list;
+	foreach it in AS_YOG_HEALERS
+	{
+		int cost = as_unitCost(it);
+		if(cost > 0 && cost <= as_maxPrice()) list[count(list)] = it;
+	}
+	sort list by as_unitCost(value);
+	return list;
+}
 
 // delevelers to throw alongside each Suckrament heal (Funkslinging): they lower her attack, and so her hits in the
 // kill, without damaging her. The lasso's cut is a percentage, so it goes first; the mouthsoap's is flat.
@@ -689,15 +701,7 @@ string as_yogFilter(int round, monster enemy, string text)
 	}
 	//the kill: she hits about every round (Attack 400), so heal before two hits could finish you
 	int hit = max(45, expected_damage(enemy));
-	skill strongest = $skill[none];
-	foreach sk in $skills[Saucegeyser, Weapon of the Pastalord, Saucestorm, Cannelloni Cannon, Stream of Sauce]
-	{
-		if(have_skill(sk))
-		{
-			strongest = sk;
-			break;
-		}
-	}
+	skill strongest = autokol_strongestSpell(enemy, false);
 	if(my_hp() <= 2 * hit)
 	{
 		item it = as_yogBiggestHealer(as_yogUsed);
@@ -727,18 +731,9 @@ string as_yogFilter(int round, monster enemy, string text)
 	}
 	//she's immune to physical damage and soft-caps a hit at about 100: the strongest spell kills fastest, and every
 	//round costs HP, so cast it while MP lasts, restoring MP before falling back to cheaper spells
-	skill best = $skill[none];
-	foreach sk in $skills[Saucegeyser, Weapon of the Pastalord, Saucestorm, Cannelloni Cannon, Stream of Sauce]
+	if(strongest != $skill[none] && my_mp() >= mp_cost(strongest))
 	{
-		if(have_skill(sk))
-		{
-			best = sk;
-			break;
-		}
-	}
-	if(best != $skill[none] && my_mp() >= mp_cost(best))
-	{
-		return "skill " + best;
+		return "skill " + strongest;
 	}
 	foreach i, it in AS_YOG_MP
 	{
@@ -748,12 +743,10 @@ string as_yogFilter(int round, monster enemy, string text)
 			return "item " + it + ", none";
 		}
 	}
-	foreach sk in $skills[Saucestorm, Cannelloni Cannon, Stream of Sauce]
+	skill cheaper = autokol_strongestSpell(enemy, true);
+	if(cheaper != $skill[none])
 	{
-		if(have_skill(sk) && my_mp() >= mp_cost(sk))
-		{
-			return "skill " + sk;
-		}
+		return "skill " + cheaper;
 	}
 	return "abort";	//no MP and nothing left to restore it: attacking does nothing to her
 }
@@ -787,9 +780,7 @@ string as_yogProblem()
 	{
 		return "the Mer-kin Scholar's Vestments aren't worn";
 	}
-	boolean spell = have_skill($skill[Saucestorm]) || have_skill($skill[Saucegeyser]) || have_skill($skill[Cannelloni Cannon])
-		|| have_skill($skill[Weapon of the Pastalord]) || have_skill($skill[Stream of Sauce]);
-	if(!spell)
+	if(autokol_strongestSpell($monster[Yog-Urt, Elder Goddess of Hatred], false) == $skill[none])
 	{
 		return "no damage spell to kill her with afterwards (she's immune to physical damage)";
 	}
@@ -845,6 +836,25 @@ void as_yogWear(string gear, boolean useGirdle)
 			beads -= 1;
 		}
 	}
+}
+
+// One of an item for Yog-Urt when none is held anywhere (as_acquire takes our closet, Hagnk's and store first, so it
+// fills the gap and buys no extras). When it's Meat that's short, the quest loop farms Meat to cover it, and the next
+// try buys it (user, 2026-12-21: "farm if there's insufficient meat").
+boolean as_yogGet(item it)
+{
+	if(as_acquire(1, it))
+	{
+		return true;
+	}
+	int price = as_unitCost(it);
+	if(price > 0 && price <= as_maxPrice() && my_meat() - price < as_questMeatReserve())
+	{
+		as_info("Short of Meat for " + it + " (about " + price + ") for Yog-Urt; farming Meat first.");
+		as_meatShort = true;
+		as_meatShortTarget = max(as_meatShortTarget, as_questMeatReserve() + price);
+	}
+	return false;
 }
 
 boolean as_yogUrt()
@@ -911,8 +921,14 @@ boolean as_yogUrt()
 	//Suckrament ends your stats come back and so does most of your HP, for the kill. It takes an accessory slot, so
 	//two prayerbeads: six Suckrament rounds instead of five.
 	item girdle = $item[Mer-kin gutgirdle];
-	boolean useGirdle = as_setting("yogGutgirdle", "true").to_boolean() && can_equip(girdle)
-		&& (item_amount(girdle) > 0 || as_fetch(1, girdle));
+	//bought when none is held (it was only ever fetched, so an account without one never used the plan: autogrim, 2026-12)
+	boolean useGirdle = as_setting("yogGutgirdle", "true").to_boolean() && can_equip(girdle) && as_yogGet(girdle);
+	if(!useGirdle && as_meatShort)
+	{
+		//the girdle is coming once Meat is farmed: no big healers for the plan without it meanwhile
+		as_warn("Not fighting Yog-Urt yet: farming Meat for the Mer-kin gutgirdle first.");
+		return false;
+	}
 	string gear = "sea, mysticality, 0.5 spell damage, 3 dr, 0.3 hp, 0.3 mp, -1 ml, +outfit Mer-kin Scholar's Vestments, -familiar, "
 		+ "-equip Drip harness, -equip PARTY HARD T-shirt, -equip red shirt" + (useGirdle ? ", +equip Mer-kin gutgirdle" : "");
 	as_yogWear(gear, useGirdle);
@@ -942,6 +958,12 @@ boolean as_yogUrt()
 			break;
 		}
 		as_info("Leaving off the " + worst + " (+" + most.to_int() + " max HP): it would undo the Mer-kin gutgirdle.");
+		//take it off first: the maximizer's -equip doesn't remove a piece that's already worn (2026-12-21: the sea salt
+		//scrubs stayed on through three passes, and the Suckrament cost 213 a round instead of about 30)
+		foreach s in $slots[hat, back, shirt, weapon, off-hand, pants, acc1, acc2, acc3]
+		{
+			if(equipped_item(s) == worst) equip(s, $item[none]);
+		}
 		gear += ", -equip " + worst;
 		as_yogWear(gear, useGirdle);
 	}
@@ -952,7 +974,8 @@ boolean as_yogUrt()
 	}
 	//buy the cheapest big healers still needed to cover every Suckrament round (within autosea_maxPrice)
 	int loss = ceil(0.9 * as_yogFightHP());
-	foreach i, it in AS_YOG_BUY
+	item[int] buyList = as_yogBuyList();
+	foreach i, it in buyList
 	{
 		boolean[item] plan;
 		if(as_yogPlan(plan) >= 8 - as_beadsWorn())
@@ -961,11 +984,11 @@ boolean as_yogUrt()
 		}
 		if(item_amount(it) == 0 && AS_YOG_HEALERS[it] >= loss)
 		{
-			as_acquire(1, it);
+			as_yogGet(it);
 		}
 	}
 	//and a reserve for the kill when what's left after the Suckrament plan falls short
-	foreach i, it in AS_YOG_BUY
+	foreach i, it in buyList
 	{
 		if(!as_yogProblem().contains_text("the kill"))
 		{
@@ -973,7 +996,7 @@ boolean as_yogUrt()
 		}
 		if(item_amount(it) == 0)
 		{
-			as_acquire(1, it);
+			as_yogGet(it);
 		}
 	}
 	autokol_mpCheapest(min(my_maxmp(), 200));
@@ -1336,17 +1359,15 @@ int as_colosseumHp(int won)
 	return won >= 12 ? monster_hp(m) : 750 + 50 * won;
 }
 
-// one-cast spells and their least damage: base range minimum, Mysticality share, element (wiki: Calculating Spell Damage,
-// Saucegeyser, Weapon of the Pastalord; Fearful Fettucini shares the Pastalord's row of that table; Shrap is three
-// Saucegeysers of physical damage and uses a warbear whosit a cast). The Hobopolis spells hit only once on their first
-// cast (wiki: Awesome Balls of Fire), and Stuffed Mortar Shell lands a round late, so neither kills in one.
+// the Colosseum's one-cast spells, rows of the shared table (autokol_spells). The Hobopolis spells hit only once on
+// their first cast (wiki: Awesome Balls of Fire), and Stuffed Mortar Shell lands a round late, so neither kills in one.
 autokol_spell[int] as_oneCastSpells()
 {
 	autokol_spell[int] list;
-	list[0] = new autokol_spell($skill[Saucegeyser], 60, 0.4, 0, "best", 0);
-	list[1] = new autokol_spell($skill[Weapon of the Pastalord], 32, 0.5, 0, "physical", 0);
-	list[2] = new autokol_spell($skill[Fearful Fettucini], 32, 0.5, 0, "spooky", 0);
-	list[3] = new autokol_spell($skill[Shrap], 60, 0.4, 0, "physical", 0);
+	foreach sk in $skills[Saucegeyser, Weapon of the Pastalord, Fearful Fettucini, Shrap]
+	{
+		list[count(list)] = autokol_spellOf(sk);
+	}
 	return list;
 }
 
@@ -1362,7 +1383,7 @@ boolean as_spellUsable(skill sk)
 
 float as_spellLeast(autokol_spell sp, monster m)
 {
-	return autokol_spellDamage(sp, m) * (sp.sk == $skill[Shrap] ? 3 : 1);
+	return autokol_spellDamageLow(sp, m);
 }
 
 // the cheapest usable one-cast spell that kills every gladiator from `first` to `last` rounds won with `extra`
@@ -1375,7 +1396,7 @@ skill as_colosseumSpellFor(int first, int last, float extra)
 		{
 			continue;
 		}
-		float perMyst = sp.coef * (1 + numeric_modifier("Spell Damage Percent") / 100) * (sp.sk == $skill[Shrap] ? 3 : 1);
+		float perMyst = sp.coef * (1 + numeric_modifier("Spell Damage Percent") / 100) * sp.hits;
 		boolean all = true;
 		for r from first to last
 		{
@@ -1405,7 +1426,7 @@ string as_spellTerms()
 			continue;
 		}
 		float pct = 1 + numeric_modifier("Spell Damage Percent") / 100;
-		float raw = sp.base + sp.coef * my_buffedstat($stat[Mysticality]) + numeric_modifier("Spell Damage");
+		float raw = sp.low + sp.coef * my_buffedstat($stat[Mysticality]) + numeric_modifier("Spell Damage");
 		return "mysticality, " + to_string(raw / 100 / (sp.coef * pct), "%.2f") + " spell damage percent, "
 			+ to_string(1 / sp.coef, "%.2f") + " spell damage";
 	}

@@ -107,6 +107,13 @@ string as_trackFilter(int round, monster enemy, string text)
 	return "";
 }
 
+// tracking, then autokol's spell choice for the rest of the fight (autokol_spellFilter)
+string as_trackSpellFilter(int round, monster enemy, string text)
+{
+	string t = as_trackFilter(round, enemy, text);
+	return t != "" ? t : autokol_spellFilter(round, enemy, text);
+}
+
 // ---------------------------------------------------------------- make or buy
 // Before buying, compare the mall with the in-game ways to get an item: an NPC store, Big Brother (sand dollars,
 // themselves make-or-buy), or collecting it from sea monsters. Collecting costs the turns it takes times what
@@ -960,7 +967,7 @@ string as_trainFilter(int round, monster enemy, string text)
 	}
 	if(round >= 20 || my_hp() <= as_trainSafeHp)
 	{
-		return "";
+		return autokol_spellFilter(round, enemy, text);
 	}
 	string curse = as_weaksauce(round, enemy, 19);
 	if(curse != "")
@@ -971,7 +978,7 @@ string as_trainFilter(int round, monster enemy, string text)
 	{
 		return "attack";
 	}
-	return "";
+	return autokol_spellFilter(round, enemy, text);
 }
 
 // ---------------------------------------------------------------- boosts that close a fight plan's gap
@@ -2111,7 +2118,7 @@ string as_abyssFilter(int round, monster enemy, string text)
 {
 	if(enemy != $monster[school of many] || !have_equipped($item[legendary seal-clubbing club]))
 	{
-		return "";
+		return autokol_spellFilter(round, enemy, text);
 	}
 	if(get_property("_clubEmTimeUsed").to_int() < 5)
 	{
@@ -2121,7 +2128,7 @@ string as_abyssFilter(int round, monster enemy, string text)
 	{
 		return "skill Club 'Em Across the Battlefield";
 	}
-	return "";
+	return autokol_spellFilter(round, enemy, text);
 }
 
 // optional Abyss speed-ups: each adds 1 progress per won fight (40 fights without, 10 with all three)
