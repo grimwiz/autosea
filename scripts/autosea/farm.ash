@@ -30,16 +30,6 @@ string as_farmGoal()
 	return as_setting("farmGoal", "both");
 }
 
-// the maximizer's experience term at this weight: your main stat's, or the stat this farm is for
-string as_expTerm(float weight)
-{
-	if(as_farmStat == $stat[none])
-	{
-		return weight + " exp";
-	}
-	return weight + " " + as_farmStat + " experience, " + weight + " " + as_farmStat + " experience percent";
-}
-
 // A farm turn's net worth in a zone: what a turn has brought in there (as_turnValue), or an estimate until farmed, less
 // what its fights cost in recovery now (autokol_zoneRecoveryCost: HP at the cheapest heal, spell MP at the cheapest MP).
 int as_netTurnValue(location loc)
@@ -115,7 +105,6 @@ as_farmZone[int] as_farmLadder()
 	return ladder;
 }
 
-string as_farmGear();
 
 // The pearl zones' maps from Big Brother's shop (no turns): the quest steps before them (the Old Man, Little Brother,
 // Big Brother) are the quest route's, which autosea farm runs as far as the boot first (as_questStop).
@@ -124,46 +113,6 @@ void as_farmOpenPearlZones()
 	while(as_pearlMaps())
 	{
 	}
-}
-
-// a saved outfit to farm in instead of maximizing, e.g. "Watery" (breathing, regen, resistances)
-string as_farmOutfit()
-{
-	return get_property("autosea_farmOutfit");
-}
-
-// wear the farm outfit (if set) or maximize for the farm gear. Returns true if you can breathe underwater.
-boolean as_farmEquip()
-{
-	string name = as_farmOutfit();
-	if(name != "")
-	{
-		if(!is_wearing_outfit(name) && !outfit(name))
-		{
-			as_warn("Couldn't put on the outfit \"" + name + "\".");
-			return false;
-		}
-		//the outfit may not cover breathing for your current familiar
-		return as_equipForSea("");
-	}
-	return as_equipForSea(as_farmGear());
-}
-
-// never farmed: trophyfish (Brinier Deepers), mine crabs (Wreck), quest zones with poor drops
-// The farm's gear hints for autokol's gear value (autokol_wearFor): the zone's Meat, items and Better Diver priced in
-// Meat (as_dropTerms), and experience as a need unless farming Meat. No forced pieces since 2026-12-21: the Mer-kin
-// begsign and the aquamariner's jewellery count for their Meat Drop and Better Diver like anything else (user: "there
-// must never be such an overwhelming bias").
-string as_farmGear()
-{
-	string gear = as_setting("farmMaximize", "");
-	string drops = as_dropTerms(my_location(), 1.0);
-	if(drops != "") gear += (gear == "" ? "" : ", ") + drops;
-	if(as_farmGoal() != "meat" && !gear.contains_text("exp"))
-	{
-		gear += (gear == "" ? "" : ", ") + as_expTerm(2);	//more stats per fight
-	}
-	return gear;
 }
 
 void as_farmFamiliar()
@@ -175,17 +124,16 @@ void as_farmFamiliar()
 	}
 }
 
-// Gear for a farm zone: autokol's gear value (autokol_wearFor) on the zone's drops priced in Meat, experience as a need,
-// and the pearl's resistance while today's pearl is still there; the fight model prices survival and damage and keeps
-// any one term from taking over. Profile 1 is the same with no gains (survival first) if the zone isn't safe in profile
+// Gear for a farm zone: autokol's gear value (autokol_wearFor) on the zone's drops priced in Meat (no experience term:
+// "2 exp" as a need took 40% of the score and lost grimwiz six pearl-zone fights on 2026-12-22), and the pearl's
+// resistance while today's pearl is still there; the fight model prices survival and damage and keeps any one term from
+// taking over. Profile 1 is the same with no gains (survival first) if the zone isn't safe in profile
 // 0. Until 2026-12-21 there were seven profiles of fixed weights, and the first one the danger check passed was worn.
 string as_farmProfile(int i, location loc)
 {
 	set_location(loc);	//drops are judged against this zone's pressure penalty (and your better diver gear)
 	boolean stats = as_farmGoal() == "stats";
 	string gear = i == 0 ? as_dropTerms(loc, stats ? 0.25 : 1.0) : as_defensiveTerms();
-	string exp = as_expTerm(stats ? 3 : 2);
-	gear += (gear == "" ? "" : ", ") + exp;
 	if(i == 0 && as_pearlAvailable(loc))
 	{
 		gear += ", " + as_pearlGear(loc);
@@ -195,16 +143,14 @@ string as_farmProfile(int i, location loc)
 
 string[location] as_farmChosen;	//the profile gear chosen for each zone this pick
 
-// equip for a specific zone: the most profitable safe profile (or the farm outfit), then pearl potions
+// equip for a specific zone: the most profitable safe profile, then pearl potions. No saved farm outfit since 2026-12-22
+// (user: "Remove autosea farmoutfit"): it bypassed autokol's shared gear value, and with it the survival pricing and the
+// buffs cast on the same statement (autokol_castGearBuffs); breathing for us and the familiar is as_equipForSea's.
 boolean as_farmEquipFor(location loc)
 {
 	set_location(loc);
 	boolean ok;
-	if(as_farmOutfit() != "")
-	{
-		ok = as_farmEquip();
-	}
-	else if(as_farmChosen contains loc)
+	if(as_farmChosen contains loc)
 	{
 		ok = as_equipForSea(as_farmChosen[loc]);
 	}
@@ -342,14 +288,6 @@ void as_farmFishbreath(location zone)
 	}
 }
 
-// keep meat and experience buffs from your own skills running (never consumables). The maximizer suggests every
-// useful skill independently, so respect the limits it ignores: Accordion Thief songs (3, or 4 with some gear),
-// one expression at a time, and never rebind a pasta thrall.
-void as_farmBuffs()
-{
-	string expr = as_farmGoal() == "stats" ? as_expTerm(1) : as_farmGoal() == "both" ? "meat drop, 0.5 exp" : "meat drop";
-	autokol_castBuffs("autosea", expr, 50, false, false, "", 0);
-}
 
 // In each farm zone, track the monster worth clearly the most (in the Coral Corral, the sea cowboy for sea
 // lassos), replacing whatever was tracked before, such as a leftover from your last ascension.
@@ -571,7 +509,6 @@ void as_farm(int turns)
 			as_trackMonster = target;
 			sincePick = 0;
 		}
-		as_farmBuffs();
 		as_dietSpleen();
 		as_dietTopUp();
 		as_ensureFishy(zone);
@@ -585,6 +522,7 @@ void as_farm(int turns)
 		{
 			break;
 		}
+		autokol_castGearBuffs("autosea", zone, 50);	//your own buff skills, on the statement the gear was chosen on
 		//gear is already on, so pass no extra maximizer terms (that would undo a farm outfit)
 		as_lastUnsafeZone = $location[none];
 		if(!as_adv(zone, "", "as_trackFilter"))

@@ -700,7 +700,7 @@ string as_yogFilter(int round, monster enemy, string text)
 		return "item " + it + ", " + second;
 	}
 	//the kill: she hits about every round (Attack 400), so heal before two hits could finish you
-	int hit = max(45, expected_damage(enemy));
+	int hit = max(45, autokol_monsterDamage(enemy));
 	skill strongest = autokol_strongestSpell(enemy, false);
 	if(my_hp() <= 2 * hit)
 	{
@@ -806,7 +806,7 @@ string as_yogProblem()
 			+ " a round), and only " + covered + " of its " + rounds + " rounds have a different healer that restores that much";
 	}
 	//the kill takes about 7 rounds of her hits: enough HP for that, or spare healers to top up
-	int hit = max(45, expected_damage($monster[Yog-Urt, Elder Goddess of Hatred]));
+	int hit = max(45, autokol_monsterDamage($monster[Yog-Urt, Elder Goddess of Hatred]));
 	int spare = 0;
 	foreach it in AS_YOG_HEALERS
 	{
@@ -1014,7 +1014,7 @@ boolean as_yogUrt()
 		}
 		as_info("Yog-Urt dry run: ready. " + (8 - as_beadsWorn()) + " Suckrament rounds losing up to " + ceil(0.9 * as_yogFightHP())
 			+ " HP each, covered by " + healers + ". Then spells, with " + my_maxhp() + " HP against her hits of about "
-			+ max(45, expected_damage($monster[Yog-Urt, Elder Goddess of Hatred])) + ". Set autosea_yogUrt = true to fight.");
+			+ max(45, autokol_monsterDamage($monster[Yog-Urt, Elder Goddess of Hatred])) + ". Set autosea_yogUrt = true to fight.");
 		return false;
 	}
 	as_ensureFishy();
@@ -1760,7 +1760,7 @@ int as_shubHit(float def)
 // his hit with Attack `atk` (wiki: Weapon Damage, monster damage: the top of his 20-25% roll)
 int as_shubDamage(float atk)
 {
-	float absorb = min(0.9, max(0.0, ((numeric_modifier("Damage Absorption") / 10) ** 0.5 - 1) / 10));
+	float absorb = autokol_absorbShare();	//Damage Absorption as measured (autokol_common.ash)
 	float raw = max(0.0, atk - my_buffedstat($stat[Moxie])) + 0.25 * atk - numeric_modifier("Damage Reduction");
 	return ceil(max(0.0, raw) * (1 - absorb));
 }

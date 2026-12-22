@@ -906,9 +906,11 @@ float as_attackDamage(float power, float def)
 int as_weaksauceRound;
 float as_fightAtk0;
 float as_fightDef0;
+boolean as_trainOff;	// this fight's practice is over: it flipped to damage, and doesn't flip back
 
 void as_fightReset()
 {
+	as_trainOff = false;
 	as_weaksauceRound = 0;
 	as_fightAtk0 = -1;
 	as_fightDef0 = -1;
@@ -929,10 +931,17 @@ float as_estDefense(monster enemy, int round)
 	return def;
 }
 
-// cast the curse once, when attacks don't land every time yet and it would make them land by round `byRound`
+// cast the curse once, when attacks don't land every time yet and it would make them land by round `byRound`. Once is
+// enough: it delevels every round from the cast (wiki: Curse of Weaksauce). Cast already is read from KoL's own record of
+// this fight's actions (_lastCombatActions) as well as our round: on 2026-12-22 grimwiz sent it three times in two rounds
+// of one Marinara Trench fight, and KoL took only the first ("KoLmafia thinks it is round 3 but KoL thinks it is round 2").
 string as_weaksauce(int round, monster enemy, int byRound)
 {
 	skill ws = $skill[Curse of Weaksauce];
+	if(as_weaksauceRound == 0 && contains_text(get_property("_lastCombatActions"), "sk" + ws.to_int() + ";"))
+	{
+		as_weaksauceRound = max(1, round - 1);
+	}
 	if(as_weaksauceRound > 0 || !have_skill(ws) || my_mp() < mp_cost(ws))
 	{
 		return "";
@@ -946,11 +955,22 @@ string as_weaksauce(int round, monster enemy, int byRound)
 	return "skill " + ws;
 }
 
-// attack with the training weapon while HP still covers the rounds your own combat settings need to finish the fight
-// (autosea_dangerRounds hits from the zone's hardest hitter), and while the attack lands or the curse will make it land
-// before round 20 (the misses meanwhile are the wait); a round 20 cut leaves those rounds too
-int as_trainSafeHp;
+// Practice, with a safety net (user, 2026-12-22: "the flip from practicing weapons to doing damage needs to happen with some
+// safety net, waiting until the fight is almost lost is too late"). A round is practised only while HP covers the monster's
+// biggest hit (autokol_maxHitOn, the safety gates' figure) for this round, for the rounds our damage then needs to kill
+// what's left of it on the MP we have (autokol_finishRounds), and for 2 spare rounds. Short of that before round 1, the
+// fight isn't practised at all; once it flips to damage it stays there. A monster that can't land a hit is always safe
+// to practise on. Until then the flip came at 4 of the zone's average hits: on 2026-12-22 grimwiz practised on a giant
+// squid in the Marinara Trench, hits of 90-117, past the point its spells could finish it, and lost (a diving belle before
+// it took 12 rounds, the last 6 of them spells).
+boolean as_trainSafe(monster enemy)
+{
+	if(autokol_monsterHitChance(enemy) <= 0) return true;
+	return my_hp() > autokol_maxHitOn(enemy) * (autokol_finishRounds(enemy, monster_hp()) + 3);
+}
 
+// attack with the training weapon while it's safe (as_trainSafe) and the attack lands or the curse will make it land
+// before round 20 (the misses meanwhile are the wait); a round 20 cut leaves the rounds to finish too
 string as_trainFilter(int round, monster enemy, string text)
 {
 	if(as_trainInner != "")
@@ -961,12 +981,26 @@ string as_trainFilter(int round, monster enemy, string text)
 			return inner;
 		}
 	}
-	if(round <= 1)
+	if(as_trainOff || round >= 20 || !as_trainSafe(enemy))
 	{
-		as_trainSafeHp = as_setting("dangerRounds", "4").to_int() * as_worstDamage(my_location());
+		as_trainOff = true;
+		return autokol_spellFilter(round, enemy, text);
 	}
-	if(round >= 20 || my_hp() <= as_trainSafeHp)
+	// Furious Wallop is a regular attack that always crits (wiki_cache Furious_Wallop), and the moves unlock on critical hits
+	// with the weapon, so a gallon of Fury is a sure point of training (user, 2026-12-22: "furious wollop should quickly
+	// train the weapons for gladiator"). A Seal Clubber gains a gallon for each monster beaten and banks 3 to 6
+	// (wiki_cache Fury), so that's at least one a fight, where a plain attack crits about 1 time in 11. A critical
+	// always lands, so it needs no curse first.
+	skill wallop = $skill[Furious Wallop];
+	if(have_skill(wallop) && my_fury() >= 1)
 	{
+		return "skill " + wallop;
+	}
+	// a Seal Clubber trains on Fury: once it's spent the fight is finished, not dragged out on plain attacks (on
+	// 2026-12-22 two Wallops were followed by 16 plain attacks, to round 20); the win brings the next gallon
+	if(have_skill(wallop) && my_class() == $class[Seal Clubber])
+	{
+		as_trainOff = true;
 		return autokol_spellFilter(round, enemy, text);
 	}
 	string curse = as_weaksauce(round, enemy, 19);
@@ -2515,7 +2549,14 @@ string as_questStop = "as_mom";
 
 string as_questStopName()
 {
-	return as_questStop == "as_fishyPipe" ? "the boot" : "Mom";
+	return as_questStop == "as_fishyPipe" ? "the boot" : as_questStop == "as_sushiMat" ? "the Sea's opening" : "Mom";
+}
+
+// Whether a pearl zone waits on a map that only Big Brother's shop sells (not bought, its zone not open, and Big Brother
+// not freed yet): the one quest step pearl farming itself needs.
+boolean as_pearlsNeedBigBrother()
+{
+	return !get_property("bigBrotherRescued").to_boolean() && as_pendingPearlMap() != $item[none];
 }
 
 boolean as_questItemWanted()

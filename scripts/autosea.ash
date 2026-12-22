@@ -20,7 +20,8 @@ import <autosea/dad.ash>
 
 string as_currentTask;
 
-// "autosea farm pearls": the quest only as far as its stop (the boot, which opens the pearl zones), never on past it
+// "autosea farm pearls": the quest only as far as its stop (the Sea's opening, or the boot while a pearl map still waits on
+// Big Brother's shop), never on past it
 // for a wanted item (user, 2026-12-16: grimwiz went on to Grandpa, Mom and Yog-Urt, "it should not have done more
 // than pearls")
 boolean as_questToStopOnly = false;
@@ -243,12 +244,25 @@ void main(string... args)
 	{
 		as_turnLimit = my_turncount() + words[1].to_int();
 	}
-	//"autosea farm pearls": the same, but the farm after the quest stops after today's pearls (as_farmPearlsOnly)
+	//"autosea farm pearls [N]": the same, but the farm after the quest stops after today's pearls (as_farmPearlsOnly),
+	//or after N turns
 	boolean pearlsOnly = farmAfterQuest && count(words) > 1 && words[1] == "pearls";
+	if(pearlsOnly && count(words) > 2 && words[2].to_int() > 0)
+	{
+		as_turnLimit = my_turncount() + words[2].to_int();
+	}
 	as_questToStopOnly = pearlsOnly;
 	if(farmAfterQuest)
 	{
 		as_questStop = "as_fishyPipe";
+	}
+	// "autosea farm pearls" does no quest step for a quest nobody queued (user, 2026-12-22: "That route should not be doing
+	// quest pre-requisites for quests that aren't queued"; that day grimwiz spent 7 turns on the flytrap and Big Brother
+	// with all four pearl maps bought long ago): only the Sea's opening (the Old Man, and the sushi-rolling mat for Fishy,
+	// no turns), and on to the boot only while a pearl zone waits on a map from Big Brother's shop (as_pearlsNeedBigBrother)
+	if(pearlsOnly && !as_pearlsNeedBigBrother())
+	{
+		as_questStop = "as_sushiMat";
 	}
 	if(my_level() < 11)
 	{
