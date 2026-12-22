@@ -422,11 +422,11 @@ boolean as_dadSeaMonkee()
 		as_dadBlocked = true;
 		return false;
 	}
-	maximize("mp, 0.3 spell damage percent, 0.2 hp, -familiar" + gear, false);
+	autokol_maximize("mp, 0.3 spell damage percent, 0.2 hp, -familiar" + gear, false);
 	int mp = as_dadUnbuffedMP();
 	if(mp < as_dadMPNeeded() && as_dadMPGear(as_dadMPNeeded() - mp))
 	{
-		maximize("mp, 0.3 spell damage percent, 0.2 hp, -familiar" + gear, false);
+		autokol_maximize("mp, 0.3 spell damage percent, 0.2 hp, -familiar" + gear, false);
 		mp = as_dadUnbuffedMP();
 	}
 	if(mp < as_dadMPNeeded())

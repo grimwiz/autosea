@@ -826,7 +826,7 @@ string as_yogProblem()
 // Yog-Urt's gear: the maximizer statement, then prayerbeads in the accessory slots the gutgirdle leaves
 void as_yogWear(string gear, boolean useGirdle)
 {
-	maximize(gear, false);
+	autokol_maximize(gear, false);		// takes off what -equip names first
 	int beads = useGirdle ? 2 : 3;
 	foreach s in $slots[acc1, acc2, acc3]
 	{
@@ -958,12 +958,8 @@ boolean as_yogUrt()
 			break;
 		}
 		as_info("Leaving off the " + worst + " (+" + most.to_int() + " max HP): it would undo the Mer-kin gutgirdle.");
-		//take it off first: the maximizer's -equip doesn't remove a piece that's already worn (2026-12-21: the sea salt
-		//scrubs stayed on through three passes, and the Suckrament cost 213 a round instead of about 30)
-		foreach s in $slots[hat, back, shirt, weapon, off-hand, pants, acc1, acc2, acc3]
-		{
-			if(equipped_item(s) == worst) equip(s, $item[none]);
-		}
+		//autokol_maximize (in as_yogWear) takes it off first: the maximizer's -equip alone left the sea salt scrubs on
+		//through three passes on 2026-12-21, and the Suckrament cost 213 a round instead of about 30
 		gear += ", -equip " + worst;
 		as_yogWear(gear, useGirdle);
 	}
@@ -1880,7 +1876,7 @@ boolean as_shub()
 		+ (ranged ? "-melee" : "melee") + ", +outfit Mer-kin Gladiatorial Gear, -familiar, -equip Pigsticker of Violence, "
 		+ "-equip spiky turtle shoulderpads, -equip plastic pumpkin bucket, -equip V for Vivala mask"
 		+ (available_amount($item[dark porquoise ring]) > 0 ? ", +equip dark porquoise ring" : "");
-	maximize(gear, false);
+	autokol_maximize(gear, false);
 	//delevelers within autosea_maxPrice, and only when the fight would be in reach with them
 	foreach it in AS_DELEVELERS
 	{
