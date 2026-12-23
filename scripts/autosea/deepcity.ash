@@ -1273,17 +1273,12 @@ string as_colosseumFilter(int round, monster enemy, string text)
 	{
 		as_colosseumReflectUntil = 0;
 	}
-	//Curse of Weaksauce in round 1 before anything, when Itchy Curse Finger staggers the gladiator as it lands (user,
-	//2026-12-19: a turn spent on anything but a block lets a special move land, and its effect then has to be waited out;
-	//a first-round curse is what makes a long "special move, block, repeat" fight work out)
-	if(round <= 1 && have_skill($skill[Itchy Curse Finger]) && as_colosseumSpell == $skill[none])
-	{
-		string first = as_weaksauce(round, enemy, AS_COLOSSEUM_ROUNDS);
-		if(first != "")
-		{
-			return first;
-		}
-	}
+	//Curse of Weaksauce makes the fight winnable while attacks can't land yet, but it has to go in before a debuff does
+	//(user, 2026-12-23), so never on a round whose move is one: it goes in on the first round with no move to block (below).
+	//Cast first thing regardless, as until 2026-12-23, it let the netdragger's "rolls" land in rounds 8 and 11 (Nettled,
+	//Moxie -300%: hits of 57-62 became 96-107, and round 11 was lost). Itchy Curse Finger only makes
+	//a curse quick to cast, before the enemy can act (user, 2026-12-23), and not here: a hit followed all 7 of that day's
+	//opening curses, against 23 of 904 in other zones that month.
 	string page = text.to_lower_case();
 	foreach word, name in AS_COLOSSEUM_COUNTERS
 	{
@@ -1295,6 +1290,28 @@ string as_colosseumFilter(int round, monster enemy, string text)
 		skill sk = name.to_skill();
 		int n = sk.to_int() - 7085;
 		item w = n < 3 ? $item[Mer-kin dodgeball] : (n < 6 ? $item[Mer-kin dragnet] : $item[Mer-kin switchblade]);
+		//"sling" is only a heal, with nothing to heal while attacks can't land: the curse can go in on it
+		if(word == "sling" && as_colosseumSpell == $skill[none])
+		{
+			string early = as_weaksauce(round, enemy, AS_COLOSSEUM_ROUNDS);
+			if(early != "")
+			{
+				return early;
+			}
+		}
+		//a boss that acted first announces a move every round (wiki: Mer-kin Colosseum; 31 of 31 on 2026-12-23), so there may
+		//be no free round for the curse. "bust" sends our damage back for 10 rounds: while attacks can't land there's next to
+		//none to send, so the curse goes in on that (user, 2026-12-23: "casting on bust and then using non-damaging attacks
+		//whilst debuffed may also work"); until it passes, his other moves are blocked and the free rounds heal (below)
+		if(word == "bust" && enemy.boss && as_colosseumSpell == $skill[none] && as_landChance(as_estDefense(enemy, round)) <= 0)
+		{
+			string early = as_weaksauce(round, enemy, AS_COLOSSEUM_ROUNDS);
+			if(early != "")
+			{
+				as_colosseumReflectUntil = round + 10;
+				return early;
+			}
+		}
 		if(have_equipped(w) && as_gladiatorMoves(w) > n % 3)
 		{
 			return "skill " + sk;
@@ -1429,12 +1446,31 @@ string as_spellTerms()
 	return "mysticality, spell damage percent";
 }
 
-// the weapon fight, round by round: the curse in round 1 when you know it, the hit chance and damage of each attack as
-// Attack and Defense fall, and the gladiator's hit every round (the top of its roll, as if it always lands; a stagger
-// from Itchy Curse Finger isn't counted, as the Colosseum's monsters are immune to single-round stuns, wiki: Mer-kin
-// Colosseum). A boss uses a special move every round (wiki: Mer-kin Colosseum) and each counter skill delevels and stuns
-// it for a few rounds (wiki: Net Neutrality), so half of a boss fight's rounds are counted as attacks and the counters'
-// delevels aren't counted. `extra` is attack-stat points from boosts not yet used. Returns "" when it dies first, or why not.
+// The round the curse goes in, 0 for never: the first with no move to block. On 2026-12-23 a move came in about 1 round in
+// 4 with one move known (won 3-5), 1 in 2 with two and 2 in 3 with all three. A boss has one every round once he acts, so
+// it's round 1 if we act first (as_colosseumFirst), else on the move that lets it in, 1 in 3: Johnringo's "sling",
+// Ringogeorge's "bust". All of Georgepaul's do harm.
+boolean as_colosseumAssumeFirst = false;	//plan as if we act first, before paying for it
+int as_colosseumCurseRound(int won)
+{
+	if(won >= 12)
+	{
+		if(as_colosseumAssumeFirst || autokol_jumpChance(as_colosseumMonster(won)) >= 1)
+		{
+			return 1;
+		}
+		return won == 12 ? 0 : 3;
+	}
+	return won < 6 ? 1 : (won < 9 ? 2 : 3);
+}
+
+// the weapon fight, round by round: the curse (as_colosseumCurseRound) when you know it, the hit chance and damage of each attack as
+// Attack and Defense fall, and the gladiator's hit every round (the top of its roll, as if it always lands; the
+// curse costs a round even with Itchy Curse Finger, whose quick cast doesn't work on the Colosseum's monsters, wiki:
+// Mer-kin Colosseum). Blocking a move is an attack like any other (Georgepaul's 1,400 HP went in 5 blocks and Johnringo's
+// 1,500 in 7 on 2026-12-23), so a boss's fight counts every round, but none for the 10 after a curse cast on "bust".
+// `extra` is attack-stat points from boosts not yet used. Returns "" when it dies first, or why not.
+float as_colosseumLoss;	//the share of max HP a winning plan expects to lose
 string as_colosseumPlan(int won, float extra)
 {
 	monster m = as_colosseumMonster(won);
@@ -1442,22 +1478,24 @@ string as_colosseumPlan(int won, float extra)
 	float def0 = monster_defense(m);
 	float hp = as_colosseumHp(won);
 	skill ws = $skill[Curse of Weaksauce];
-	boolean curse = have_skill(ws) && my_maxmp() >= mp_cost(ws);
+	int cast = have_skill(ws) && my_maxmp() >= mp_cost(ws) ? as_colosseumCurseRound(won) : 0;
+	boolean curse = cast > 0;
 	float fall = curse ? 0.03 * atk0 : 0;
-	float share = won >= 12 ? 0.5 : 1.0;
+	int reflected = won == 14 && cast > 1 ? cast + 10 : 0;	//Ringogeorge's "bust"
 	float power = as_attackPower(extra);
 	float dealt = 0;
 	float taken = 0;
 	for r from 1 to AS_COLOSSEUM_ROUNDS
 	{
-		float k = curse ? r - 1 : 0;
+		float k = curse ? max(0, r - cast) : 0;
 		float def = def0 - fall * k;
-		if(!curse || r > 1)
+		if(r != cast && (r < cast || r > reflected))
 		{
-			dealt += share * as_landChanceAt(power, def) * as_attackDamage(power, def);
+			dealt += as_landChanceAt(power, def) * as_attackDamage(power, def);
 		}
 		if(dealt >= hp)
 		{
+			as_colosseumLoss = taken / max(1, my_maxhp());
 			return "";
 		}
 		taken += as_shubDamage(max(0.0, atk0 - fall * k));
@@ -1527,31 +1565,51 @@ boolean as_colosseumWins(string route, int won, int last, float extra)
 	return as_colosseumSpellFor(won, last, extra) != $skill[none];
 }
 
-// the boosts to use before a fight, cheapest per point first within `budget` (see Boosts and doubling down above)
+// whether a win would cost over half of max HP: worth turning the dial further, on cheap boosts only (user, 2026-12-23: "the
+// level of buffing the dial to turn for danger"). Round 11 was planned as a win that day, bought nothing, and was lost.
+boolean as_colosseumRisky(string route, int won, float extra)
+{
+	return route == "weapon" && as_colosseumPlan(won, extra) == "" && as_colosseumLoss > AUTOKOL_DANGER_TARGET;
+}
+
+float as_boostPerTurn(as_boost b)
+{
+	return b.cost <= 0 ? 0.0 : b.cost / max(1.0, numeric_modifier(b.it, "Effect Duration"));
+}
+
+// the boosts to use before a fight, cheapest per point first within `budget` (see Boosts and doubling down above): as far
+// as the plan needs to win, then cheap ones (AUTOKOL_DIAL_TURN_CAP Meat a turn together) while the win is a risky one
 as_boost[int] as_colosseumPick(string expr, int budget, int level, string route, int won, int last)
 {
 	as_boost[int] picked;
-	if(level == 0 && as_colosseumWins(route, won, last, 0))
+	boolean wins = as_colosseumWins(route, won, last, 0);
+	if(level == 0 && wins && !as_colosseumRisky(route, won, 0))
 	{
 		return picked;
 	}
 	float extra = 0;
 	int spent = 0;
+	float cheap = AUTOKOL_DIAL_TURN_CAP - autokol_dialRunning();
 	foreach i, b in as_boostOffers(expr, budget)
 	{
-		if(spent + b.cost > budget)
+		if(spent + b.cost > budget || (level == 0 && wins && as_boostPerTurn(b) > cheap))
 		{
 			continue;
+		}
+		if(level == 0 && wins)
+		{
+			cheap -= as_boostPerTurn(b);
 		}
 		picked[count(picked)] = b;
 		extra += b.score;
 		spent += b.cost;
-		if(level == 0 && as_colosseumWins(route, won, last, extra))
+		wins = as_colosseumWins(route, won, last, extra);
+		if(level == 0 && wins && !as_colosseumRisky(route, won, extra))
 		{
 			return picked;
 		}
 	}
-	if(level == 0)
+	if(level == 0 && !wins)
 	{
 		as_boost[int] none;
 		return none;	//the budget can't close the gap: buy nothing
@@ -1570,6 +1628,10 @@ boolean as_colosseumBoost(as_boost[int] picked)
 		{
 			items = items || b.it != $item[none];
 			spent += b.cost;
+			if(b.it != $item[none] && b.cost > 0)
+			{
+				autokol_dialNote(effect_modifier(b.it, "Effect"), as_boostPerTurn(b));
+			}
 		}
 	}
 	if(count(picked) > 0)
@@ -1579,6 +1641,69 @@ boolean as_colosseumBoost(as_boost[int] picked)
 	return items;
 }
 
+// Acting first against a boss (user, 2026-12-23: "maybe a lack of initiative"): his first move isn't out yet, so the curse
+// goes in free. Their initiative is 100, and grimwiz lost the roll in all 54 boss fights of 2026. Only when the plan needs
+// it: gear with initiative wanted up to a sure first move, then cheap initiative potions (AUTOKOL_DIAL_TURN_CAP), bought
+// only if they get there and the fight is then won in that gear. Returns the gear hints now worn that do it; "" puts the
+// usual gear back on.
+string as_colosseumFirst(monster boss, int won, string gear, string statTerm, int budget)
+{
+	skill ws = $skill[Curse of Weaksauce];
+	if(won < 12 || !have_skill(ws) || my_maxmp() < mp_cost(ws) || (as_colosseumPlan(won, 0) == "" && as_colosseumLoss <= AUTOKOL_DANGER_TARGET))
+	{
+		return "";
+	}
+	if(autokol_jumpChance(boss) >= 1)
+	{
+		return gear;
+	}
+	int need = max(autokol_sureJumpInit(boss), monster_initiative(boss));
+	string quick = gear + ", 1 initiative " + need + "max";
+	boolean ready = false;
+	if(as_equipForSea(quick))
+	{
+		float gap = need - numeric_modifier("Initiative");
+		as_boost[int] take;
+		if(autokol_jumpChance(boss) < 1)
+		{
+			float cheap = AUTOKOL_DIAL_TURN_CAP - autokol_dialRunning();
+			foreach i, b in as_boostOffers("initiative", budget)
+			{
+				if(gap <= 0)
+				{
+					break;
+				}
+				if(as_boostPerTurn(b) > cheap)
+				{
+					continue;
+				}
+				take[count(take)] = b;
+				cheap -= as_boostPerTurn(b);
+				gap -= b.score;
+			}
+		}
+		if(gap <= 0 || autokol_jumpChance(boss) >= 1)
+		{
+			as_colosseumAssumeFirst = true;
+			ready = as_colosseumPlan(won, 0) == "" || count(as_colosseumPick(statTerm, budget, 0, "weapon", won, won)) > 0;
+			as_colosseumAssumeFirst = false;
+			if(ready && count(take) > 0)
+			{
+				as_colosseumBoost(take);
+			}
+			ready = ready && autokol_jumpChance(boss) >= 1;
+		}
+	}
+	if(ready)
+	{
+		as_info("Acting first against " + boss + ": initiative " + round(numeric_modifier("Initiative")) + " of the " + need + " wanted, so the curse goes in before his first move.");
+		return quick;
+	}
+	as_info("Can't be sure to act first against " + boss + " and win (initiative " + round(numeric_modifier("Initiative")) + " of " + need + " in gear for it); the curse waits for a move that lets it in.");
+	as_equipForSea(gear);
+	return "";
+}
+
 boolean as_colosseumFight(string gear, monster next, boolean invested)
 {
 	as_dangerMonster = next;
@@ -1586,10 +1711,13 @@ boolean as_colosseumFight(string gear, monster next, boolean invested)
 	as_colosseumNeutral = false;
 	as_fightReset();
 	int won = get_property("lastColosseumRoundWon").to_int();
+	int turnsBefore = my_turncount();
 	try
 	{
 		boolean went = as_seaAdv($location[Mer-kin Colosseum], gear, "as_colosseumFilter");
-		if(went && get_property("lastColosseumRoundWon").to_int() == won)
+		//only a turn spent is a lost round: the first visit is "Your Big Entrance", a free non-combat (2026-12-23: read as a
+		//lost round 1, it sent 34 turns to farming)
+		if(went && my_turncount() > turnsBefore && get_property("lastColosseumRoundWon").to_int() == won)
 		{
 			if(invested)
 			{
@@ -1644,7 +1772,10 @@ boolean as_colosseum()
 		string why = "";
 		if(trained)
 		{
-			string gear = "+outfit Mer-kin Gladiatorial Gear";
+			//this route fights with the gladiator weapon, so its gear is valued on weapon damage alone (user, 2026-12-23: "weapon
+			//only if using the quest weapons, if burning down with huge spells then not"): that day 5 of 7 outfits chosen here,
+			//Ringogeorge's too, were spell gear. The spell route below has its own hints.
+			string gear = "weapononly, +outfit Mer-kin Gladiatorial Gear";
 			boolean wield = available_amount(weapon) > 0 && can_equip(weapon);
 			string statTerm = wield && weapon_type(weapon) == $stat[Moxie] ? "moxie" : "muscle";	//its attack stat
 			if(wield)
@@ -1653,6 +1784,11 @@ boolean as_colosseum()
 			}
 			if(as_equipForSea(gear))
 			{
+				string first = as_colosseumFirst(next, won, gear, statTerm, budget);
+				if(first != "")
+				{
+					gear = first;
+				}
 				as_boost[int] picked = as_colosseumPick(statTerm, budget, level, "weapon", won, won);
 				if(level > 0 && count(picked) == 0)
 				{

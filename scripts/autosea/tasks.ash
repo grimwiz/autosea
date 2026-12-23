@@ -2126,6 +2126,20 @@ boolean as_grandma()
 		cli_execute("grandpa note");
 		return true;
 	}
+	//KoLmafia marks the rescue by one sentence of its page and has missed it (autogrim 2026-12-17, 11 turns; grimwiz
+	//2026-12-23, 17 turns), but it takes the used map off by the encounter's title. Step 8 comes with the map, so step 8
+	//with no map means she's rescued, and the castle page, which lists her shop, moves KoLmafia to step 9.
+	if(step == 8 && item_amount($item[Grandma's Map]) == 0)
+	{
+		as_info("Grandma's Map is used up, so she's rescued, but KoLmafia missed it. Checking the Sea Monkee castle.");
+		autokol_saveResponses("grandma_rescue", "KoLmafia still has questS02Monkees at step8 with no Grandma's Map held");
+		visit_url("monkeycastle.php");
+		if(as_monkeeStep() > 8)
+		{
+			return true;
+		}
+		as_warn("The castle doesn't show Grandma; going on looking for her.");
+	}
 	as_info(step < 8 ? "Searching the Mer-Kin Outpost for Grandma's note and yarn." : "Following Grandma's Map in the Mer-Kin Outpost.");
 	return as_seaAdv($location[The Mer-Kin Outpost], NC_HUNT);
 }
@@ -2184,17 +2198,10 @@ string as_momGear()
 	return gear;
 }
 
-// Mom's daily food, Cereal Killer (+200 stats a fight, 50 turns; behind most big stat days) by default. Mom is rescued at 40 Abyss progress ("Yo' Mama So
-// Possessed By Evil . . ."), but KoLmafia leaves questS02Monkees at step12 until her food is had (2026-12-17, autogrim:
-// 10 Abyss turns at 40/40 after the rescue), so the progress counts too; "mom" marks the quest finished.
-boolean as_momRescued()
-{
-	return as_monkeeStep() >= 999 || get_property("momSeaMonkeeProgress").to_int() >= 40;
-}
-
+// Mom's daily food, Cereal Killer (+200 stats a fight, 50 turns; behind most big stat days) by default.
 void as_farmDailies()
 {
-	if(as_momRescued() && !get_property("_momFoodReceived").to_boolean() && as_setting("farmMomFood", "stats") != "none")
+	if(as_monkeeStep() >= 999 && !get_property("_momFoodReceived").to_boolean() && as_setting("farmMomFood", "stats") != "none")
 	{
 		as_equipForSea("");	//Mom is underwater
 		cli_execute("try; mom " + as_setting("farmMomFood", "stats"));
@@ -2225,25 +2232,27 @@ boolean as_mom()
 		//costs 13 sand dollars, refunded straight away
 		return as_buyFromBigBrother($item[black glass], 13);
 	}
-	//Mom rescued (40 progress) but KoLmafia still at step12: her food finishes the quest (user, 2026-12-17: "when mom is
-	//rescued go and get cereal killer"); never back into the Abyss
-	if(as_momRescued())
+	//At 40/40 the rescue ("Yo' Mama So Possessed By Evil . . .") is the next Abyss turn, not done (2026-12-23: grimwiz's
+	//quest stopped at 40/40). KoLmafia can miss that page too (2026-12-17, autogrim: 10 more Abyss turns after it), so the
+	//castle page, which lists Mom only once she's rescued, is read before each turn there; it marks the quest finished.
+	boolean rescueNext = get_property("momSeaMonkeeProgress").to_int() >= 40;
+	if(rescueNext)
 	{
-		as_info("Mom is rescued; getting her food (autosea_farmMomFood, Cereal Killer by default).");
-		as_farmDailies();
-		if(as_monkeeStep() < 999)
+		visit_url("monkeycastle.php");
+		if(as_monkeeStep() >= 999)
 		{
-			as_warn("Mom is rescued (" + get_property("momSeaMonkeeProgress") + "/40) but KoLmafia still has the quest at " + get_property("questS02Monkees") + "; not going back into the Abyss.");
+			as_info("The castle shows Mom is rescued, but KoLmafia missed it.");
+			autokol_saveResponses("mom_rescue", "KoLmafia still had questS02Monkees at step12 with Mom in the castle");
+			return true;
 		}
-		return as_monkeeStep() >= 999;
 	}
 	if(have_effect($effect[Jelly Combed]) == 0 && as_acquire(1, $item[comb jelly]))
 	{
 		use(1, $item[comb jelly]);
 	}
 	//with the club, pace the Abyss over several days: stop once today's club kills are spent,
-	//rather than meet a school of many without them
-	if(as_haveClub() && as_setting("abyssPace", "true").to_boolean() && as_clubKillsLeft() == 0)
+	//rather than meet a school of many without them (the rescue itself isn't a fight)
+	if(!rescueNext && as_haveClub() && as_setting("abyssPace", "true").to_boolean() && as_clubKillsLeft() == 0)
 	{
 		as_info("Out of club kills for today. Mom is at " + get_property("momSeaMonkeeProgress") + "/40; run autosea again tomorrow.");
 		return false;

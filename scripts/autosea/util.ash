@@ -440,6 +440,17 @@ string as_progressMarker()
 		+ "|" + get_property("questS02Monkees") + "|" + get_property("momSeaMonkeeProgress") + "|" + get_property("skateParkStatus");
 }
 
+// Presses KoL's "Adventure here anyway" on its stat warning. True if that played a whole non-combat: the turn is done and
+// adv1 would play another (2026-12-23: 1013 rescued Grandma, 1014 followed unasked). A fight or a choice is only opened,
+// and adv1 plays it. KoLmafia doesn't read the zone from this link (whichzone, not snarfblat), so its quest steps can
+// miss the page: as_grandma and as_mom check the castle.
+boolean as_adventureAnyway(location loc)
+{
+	string marker = as_progressMarker();
+	visit_url("adventure.php?action=ignorewarning&whichzone=" + loc.id);
+	return current_round() == 0 && !handling_choice() && as_progressMarker() != marker;
+}
+
 // gear that puts survival first: autokol's gear value with no gains (autokol_wearFor's "defensive" flag)
 string as_defensiveTerms()
 {
@@ -814,19 +825,15 @@ void as_fightReset();	//tasks.ash
 // gladiator weapon and attacks with it (as_gladiatorTrainee, as_trainFilter in tasks.ash)
 string as_trainInner = "";
 boolean as_advGo(location loc, string extraMaximize, string filter);
-boolean as_worthBuff(int costPerTurn, location loc);
+int as_zoneWorth(location loc);
+int as_committedCost(location loc);
 
-// autokol's stat potions (autokol_statBuffs, user 2026-12-20: "enable the 'best six' plan"), only when progress has stopped:
-// the quest's zone is too dangerous even in defensive gear (user: "this would be good for an 'oh dear, we're not making
-// progress' state - where the only quests are for zones which are too hard"). Farming picks safe zones and goes unbuffed.
-// All six at their cap must still cost less a turn than the zone earns with the paid buffs already running (as_worthBuff).
-void as_statBuffs(location loc)
+// Potions before the fight, as many as its danger asks for (autokol_dangerDial, user 2026-12-23), on top of the paid buffs
+// already running only while they all cost less a turn than the zone earns; none when Meat is critical.
+void as_dangerDial(location loc)
 {
-	if(!as_inQuest || as_zoneSafeQuiet(loc)) return;
-	if(as_worthBuff(AUTOKOL_STAT_BUFF_TURN_CAP * count(AUTOKOL_STAT_POTIONS), loc))
-	{
-		autokol_statBuffs("autosea");
-	}
+	if(as_meatCritical() || autokol_dangerShare(loc, $monster[none]) <= AUTOKOL_DANGER_TARGET) return;
+	autokol_dangerDial("autosea", loc, $monster[none], min(AUTOKOL_DIAL_TURN_CAP, as_zoneWorth(loc) - as_committedCost(loc)));
 }
 
 boolean as_adv(location loc, string extraMaximize, string filter)
@@ -890,7 +897,7 @@ boolean as_advGo(location loc, string extraMaximize, string filter)
 	}
 	if(!as_noFightTurn && !as_fightPlanned)
 	{
-		as_statBuffs(loc);	//stuck on a quest zone that's too dangerous: the stat potions, then the check again
+		as_dangerDial(loc);	//gear first, then potions, then the safety check
 	}
 	if(!as_noFightTurn && !as_fightPlanned && !as_zoneIsSafe(loc))
 	{
@@ -922,10 +929,7 @@ boolean as_advGo(location loc, string extraMaximize, string filter)
 	//"Adventure here anyway" button starts the fight, which adv1 then plays; whether the zone is safe is autosea's own
 	//danger check (user, 2026-12-16: "the kolmafia recommended stat barrier might be pessimistic"; autogrim then won 10
 	//of 10 in the Briny Deeps at 299 of the 310 recommended)
-	if(my_buffedstat(my_primestat()) < loc.recommended_stat)
-	{
-		visit_url("adventure.php?action=ignorewarning&whichzone=" + loc.id);
-	}
+	boolean warned = my_buffedstat(my_primestat()) < loc.recommended_stat;
 	autokol_hoverboardCount();
 	//a fight with no plan of its own gets autokol's spell choice (autokol_spellFilter), not SimpleSmack's cheapest
 	if(filter == "") filter = "autokol_spellFilter";
@@ -933,14 +937,22 @@ boolean as_advGo(location loc, string extraMaximize, string filter)
 	//KoLmafia only sets this at a fight's end, so a non-combat would still read the last fight's loss (2026-12-21: a Trench
 	//non-combat after a Library loss stopped farming the Trench)
 	set_property("_lastCombatLost", "false");
-	boolean ok = adv1(loc, -1, filter);
-	if(!ok && as_progressMarker() == before && !(as_warningAcknowledged contains loc))
+	boolean ok;
+	autokol_captureStart();	//temporary: the last responses, for as_grandma's fallback (autokol_common.ash)
+	try
 	{
-		//KoL shows the warning by its own rule: on 2026-12-18 Madness Reef, which has no recommended stat in KoLmafia's
-		//data, showed it to autogrim, and the day ended with 4 adventures unspent. Acknowledge it once and try again.
-		as_warningAcknowledged[loc] = true;
-		visit_url("adventure.php?action=ignorewarning&whichzone=" + loc.id);
-		ok = adv1(loc, -1, filter);
+		ok = (warned && as_adventureAnyway(loc)) || adv1(loc, -1, filter);
+		if(!ok && as_progressMarker() == before && !(as_warningAcknowledged contains loc))
+		{
+			//KoL shows the warning by its own rule: on 2026-12-18 Madness Reef, which has no recommended stat in KoLmafia's
+			//data, showed it to autogrim, and the day ended with 4 adventures unspent. Acknowledge it once and try again.
+			as_warningAcknowledged[loc] = true;
+			ok = as_adventureAnyway(loc) || adv1(loc, -1, filter);
+		}
+	}
+	finally
+	{
+		autokol_captureEnd();
 	}
 	if(ok)
 	{
