@@ -2257,8 +2257,27 @@ boolean as_mom()
 		as_info("Out of club kills for today. Mom is at " + get_property("momSeaMonkeeProgress") + "/40; run autosea again tomorrow.");
 		return false;
 	}
-	as_info("Fighting through the Caliginous Abyss for Mom (" + get_property("momSeaMonkeeProgress") + "/40).");
-	return as_seaAdv($location[The Caliginous Abyss], as_momGear(), "as_abyssFilter");
+	as_info("Fighting through the Caliginous Abyss for Mom (" + get_property("momSeaMonkeeProgress")
+		+ "/40). The school of many and Peanut are left out of the danger check: those fights are taken and may be lost.");
+	//The school of many and Peanut are accepted losses (autokol_acceptedLosses, autokol_common.ash): Mom's progress comes
+	//from the fights won, and the danger check had only ever postponed these two. A lost fight leaves 0 HP, and with
+	//KoLmafia's HP recovery off (as_takeOverSettings) it ends the whole run inside adv1 ("Insufficient health to
+	//continue", three times on 2026-12-28). So for this turn its recovery is on for that one case: it acts only at 0 HP
+	//and only to get off 0, which lets the run go on. The real heal is unchanged: as_recover brings HP to 90% of the
+	//maximum before every fight, the next Abyss one included (user, 2026-12-28: "it should heal").
+	string hpAuto = get_property("hpAutoRecovery");
+	string hpTarget = get_property("hpAutoRecoveryTarget");
+	set_property("hpAutoRecovery", "0.0");
+	set_property("hpAutoRecoveryTarget", "0.0");
+	try
+	{
+		return as_seaAdv($location[The Caliginous Abyss], as_momGear(), "as_abyssFilter");
+	}
+	finally
+	{
+		set_property("hpAutoRecovery", hpAuto);
+		set_property("hpAutoRecoveryTarget", hpTarget);
+	}
 }
 
 // Grandpa's stories unlock monster drops that otherwise never drop. They persist across ascensions,
@@ -2531,17 +2550,18 @@ AS_TASKS[10] = "as_pearlMaps";
 AS_TASKS[11] = "as_grandpaTopics";
 AS_TASKS[12] = "as_grandma";
 AS_TASKS[13] = "as_mom";
-AS_TASKS[14] = "as_seahorse";
-AS_TASKS[15] = "as_schoolGear";		//defined in deepcity.ash
-AS_TASKS[16] = "as_merkinVocab";
-AS_TASKS[17] = "as_workteaClue";
-AS_TASKS[18] = "as_merkinLibrary";
-AS_TASKS[19] = "as_readDreadscroll";
-AS_TASKS[20] = "as_yogUrt";
-AS_TASKS[21] = "as_gladiatorGear";
-AS_TASKS[22] = "as_colosseum";
-AS_TASKS[23] = "as_shub";
-AS_TASKS[24] = "as_dadSeaMonkee";	//defined in dad.ash
+AS_TASKS[14] = "as_pearlsAfterMom";	//defined in farm.ash
+AS_TASKS[15] = "as_seahorse";
+AS_TASKS[16] = "as_schoolGear";		//defined in deepcity.ash
+AS_TASKS[17] = "as_merkinVocab";
+AS_TASKS[18] = "as_workteaClue";
+AS_TASKS[19] = "as_merkinLibrary";
+AS_TASKS[20] = "as_readDreadscroll";
+AS_TASKS[21] = "as_yogUrt";
+AS_TASKS[22] = "as_gladiatorGear";
+AS_TASKS[23] = "as_colosseum";
+AS_TASKS[24] = "as_shub";
+AS_TASKS[25] = "as_dadSeaMonkee";	//defined in dad.ash
 
 string[int] as_taskOrder()
 {
@@ -2554,7 +2574,9 @@ string[int] as_taskOrder()
 // autosea at Mom. Past the stop a task runs only while the route leads to an item the account doesn't own: this class's
 // Hatred piece (Yog-Urt), its Violence piece (Shub-Jigguwatt) or the Pocket Square of Loathing (Dad). Dad's Instant Karma alone isn't worth his turns: run
 // 108 took about 170 sea turns from Mom to Dad, 0.06 Karma a turn against about 0.17 for ascending.
-string as_questStop = "as_mom";
+// Plain autosea's stop takes in the task after Mom, the day's pearls (as_pearlsAfterMom, farm.ash; user, 2026-12-28: "I'd
+// like the default autosea do the pearls after opening the mum and getting the xp buff").
+string as_questStop = "as_pearlsAfterMom";
 
 string as_questStopName()
 {

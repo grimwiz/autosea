@@ -294,7 +294,11 @@ boolean as_equipForSea(string extra)
 {
 	//a gladiator weapon left from training comes off with a fresh maximize once training no longer wants it
 	item w = equipped_item($slot[weapon]);
-	if(as_canBreatheUnderwater() && as_familiarCanBreatheUnderwater() && extra == ""
+	//The outfit on is kept only when it was chosen for this zone (autokol_lastGearLoc): a new zone gets its own (user,
+	//2026-12-28: "when starting a new zone, maybe that time to choose equipment for the new zone"). Until then a plain
+	//step kept whatever was on: at turn 1586 that day the flytrap step in An Octopus's Garden fought in the outfit chosen
+	//for The Briniest Deepests (185 max HP), and an octopus gardener's first hit of 203 beat autogrim.
+	if(as_canBreatheUnderwater() && as_familiarCanBreatheUnderwater() && extra == "" && autokol_lastGearLoc == my_location()
 		&& (as_mainWeapon != $item[none] || !(AS_GLADIATOR_WEAPONS contains w)))
 	{
 		as_wieldMainWeapon();	//on top of the caller's gear (a farm outfit)
@@ -405,6 +409,7 @@ boolean as_zoneSafeQuiet(location loc)
 // top: on 2026-12-20 autogrim had 541,910 Meat and skipped the Mer-kin Library as too dangerous on every try, while
 // nothing bought the Moxie, HP or damage reduction the skip asked for. At most once every 10 turns, as autokol's own.
 int as_lastUpgradeTurn = -999;
+boolean as_firstUpgradeDone = false;	// the run's first check, made when the first outfit is chosen (as_advGo)
 
 void as_upgradeCheck(string needs, string why)
 {
@@ -412,9 +417,20 @@ void as_upgradeCheck(string needs, string why)
 	{
 		return;
 	}
+	//Scored by the statement the outfit on now was chosen by (autokol_wearFor's, for this zone, its hints and its attack
+	//mode), so what is acquired is what the wear step wears (user, 2026-12-28: "its about the mismatch between what is
+	//acquired and what is worn"). Until then the check built a statement of its own, at the start of the run, for the zone
+	//left over from the last session and without the caller's terms (pearl gear, farm profile): on 2026-12-28 autogrim
+	//got a Staff of the Cozy Fish (35,498 Meat) and a papier-masque (13,321) that way and wore neither in the Briniest
+	//Deepests. Before an outfit has been chosen for this zone there is nothing to score by, and nothing is acquired.
+	if(autokol_lastGearStmt == "" || autokol_lastGearLoc != my_location())
+	{
+		return;
+	}
 	as_lastUpgradeTurn = my_turncount();
 	as_info("Running autokol's upgrade check (" + why + ").");
-	autokol_upgradeFor(autokol_gearStatement(my_location(), $monster[none], "sea" + (as_maximizeExtra() == "" ? "" : ", " + as_maximizeExtra()), autokol_attackMode), needs);
+	autokol_upgradeFor(autokol_lastGearStmt, needs);
+	clear(autokol_gearChosen);	//the outfit is chosen again, with what the check got
 }
 
 boolean as_zoneIsSafe(location loc)
@@ -885,6 +901,14 @@ boolean as_advGo(location loc, string extraMaximize, string filter)
 		as_warn("Can't breathe underwater (you or your familiar) for " + loc + ". Get a fishbowl, helmet or similar first.");
 		return false;
 	}
+	//the run's first upgrade check, once an outfit has been chosen for a zone (as_upgradeCheck scores by its statement);
+	//what it gets goes on before the fight
+	if(!as_firstUpgradeDone && autokol_lastGearStmt != "" && autokol_lastGearLoc == loc)
+	{
+		as_firstUpgradeDone = true;
+		as_upgradeCheck("", "the outfit for " + loc);
+		as_equipForSea(extraMaximize);
+	}
 	as_maintainDefensiveBuffs();
 	if(!as_fightPlanned && !as_zoneSafeQuiet(loc) && as_equipForSea(extraMaximize + (extraMaximize == "" ? "" : ", ") + as_defensiveTerms()) && as_zoneSafeQuiet(loc))
 	{
@@ -937,6 +961,7 @@ boolean as_advGo(location loc, string extraMaximize, string filter)
 	//KoLmafia only sets this at a fight's end, so a non-combat would still read the last fight's loss (2026-12-21: a Trench
 	//non-combat after a Library loss stopped farming the Trench)
 	set_property("_lastCombatLost", "false");
+	autokol_logFightState("autosea", loc);	//for the offline check of the hit model (fight_check.py)
 	boolean ok;
 	autokol_captureStart();	//temporary: the last responses, for as_grandma's fallback (autokol_common.ash)
 	try

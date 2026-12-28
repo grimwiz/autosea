@@ -325,6 +325,9 @@ int as_totalSubstats()
 // pearl zone can be farmed, instead of farming meat and stats; no bedtime, so the turns left stay (user, 2026-12-15:
 // "works as normal, unlocking zones and farming the pearl zones but then stops after the 5th pearl").
 boolean as_farmPearlsOnly = false;
+// Set by as_pearlsAfterMom: the pearl farm ends on the same two conditions, but hands back to the quest instead of
+// stopping the day (no as_stopReason).
+boolean as_pearlsThenQuest = false;
 
 boolean as_farmMoreTurns(int turns, int startTurns)
 {
@@ -334,6 +337,11 @@ boolean as_farmMoreTurns(int turns, int startTurns)
 	}
 	if(as_farmPearlsOnly && as_pearlsFoundToday() >= as_setting("pearlsPerDay", "5").to_int())
 	{
+		if(as_pearlsThenQuest)
+		{
+			as_info("Today's " + as_pearlsFoundToday() + " pearls are found; back to the quest.");
+			return false;
+		}
 		as_stopReason = "Today's " + as_pearlsFoundToday() + " pearls are found; stopping with " + my_adventures()
 			+ " adventures left (autosea farm pearls).";
 		as_info(as_stopReason);
@@ -493,6 +501,11 @@ void as_farm(int turns)
 				as_warn("No sea zone is safe to farm with your current gear and stats.");
 				break;
 			}
+			if(as_farmPearlsOnly && as_pearlsThenQuest && as_pearlProperty(next) == "")
+			{
+				as_info("No pearl zone can be farmed now (" + as_pearlsFoundToday() + " pearls found today); back to the quest.");
+				break;
+			}
 			if(as_farmPearlsOnly && as_pearlProperty(next) == "")
 			{
 				as_stopReason = "No pearl zone can be farmed now (" + as_pearlsFoundToday() + " pearls found today); stopping with "
@@ -564,4 +577,38 @@ void as_farm(int turns)
 		+ " (" + ((meat + drops) / spent) + "/turn), " + subs + " substats (" + (subs / spent) + "/turn). "
 		+ "Meat includes anything bought for Fishy; items are at mall price.");
 	autokol_logStats("autosea", "after farming");
+}
+
+// Plain autosea, once Mom is rescued: today's pearls before any step past her (user, 2026-12-28: "I'd like the default
+// autosea do the pearls after opening the mum and getting the xp buff, because we need the stats for the harder zones").
+// Mom's food comes first (as_farmDailies, in as_run and again in as_farm), so the pearl fights are its turns. The farm
+// is "autosea farm pearls"' own (as_farm with as_farmPearlsOnly): it ends when today's pearls are found or no pearl zone
+// can be farmed, and then the quest goes on. With pearls still to find it is tried again before every later quest step
+// (no retry guard: user, 2026-12-28, "it has little value for the complexity"; a guard of 10 turns sent 6 adventures
+// to the Outpost that day with the Madness Reef pearl at 74%).
+boolean as_pearlsAfterMom()
+{
+	if(as_monkeeStep() < 999 || !as_setting("farmPearls", "true").to_boolean()
+		|| as_pearlsFoundToday() >= as_setting("pearlsPerDay", "5").to_int() || !as_haveAdventures())
+	{
+		return false;
+	}
+	as_info("Mom is rescued: farming today's pearls (" + as_pearlsFoundToday() + " found) before the quest goes on.");
+	int before = my_turncount();
+	boolean oldOnly = as_farmPearlsOnly;
+	boolean wasQuest = as_inQuest;
+	as_farmPearlsOnly = true;
+	as_pearlsThenQuest = true;
+	as_inQuest = false;		//a farm, as as_questLoop's own farms: the quest's Meat reserve isn't its floor
+	try
+	{
+		as_farm(-1);
+	}
+	finally
+	{
+		as_farmPearlsOnly = oldOnly;
+		as_pearlsThenQuest = false;
+		as_inQuest = wasQuest;
+	}
+	return my_turncount() > before;
 }

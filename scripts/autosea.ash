@@ -5,7 +5,7 @@ since r29000;
 // Before every adventure it re-reads the game state and runs the first task that has something to do.
 //
 // Usage (KoLmafia command line):
-//   autosea          the quest as far as Mom, further only for an item not owned (this class's Hatred piece, the
+//   autosea          the quest as far as Mom, then today's pearls, further only for an item not owned (this class's Hatred piece, the
 //                    Pocket Square of Loathing); stops when adventures run low or something is missing
 //   autosea status   show progress without adventuring
 //   autosea farm [N] the quest as far as the boot (Big Brother, who sells the pearl zones' maps), further only for an
@@ -217,7 +217,11 @@ void as_emptyStorage()
 void main(string... args)
 {
 	autokol_spellFilterOn = true;	//its fights use autokol_spellFilter, so the danger check counts that spell's rounds
-	autokol_seaZoneValueFn = "as_zoneEstimate";	//the diet's turn value: the sea zones' values calculated now, not remembered
+	//The diet's turn value: the sea zones' values calculated now, not remembered. A zone's worth (as_zoneWorth, pearls.ash)
+	//counts the pearl still to find there, at its autosell over the fights left, on top of the drops. Drops alone priced
+	//a turn at 193 Meat on 2026-12-28, so 15 spleen stayed empty for 400 Meat an adventure with the Madness Reef pearl 4
+	//fights away (user: "the loss of a pearl is s guaranteed loss of 11k, against 400 meat., your control is bad").
+	autokol_seaZoneValueFn = "as_zoneWorth";
 	//KoLmafia may pass "farm 50" as one argument or several; split it ourselves
 	string joined = "";
 	foreach i, a in args
@@ -318,7 +322,6 @@ void main(string... args)
 	try
 	{
 		as_useStill();	//a daily chore with no turns: done first so a stop later on doesn't skip it
-		as_upgradeCheck("", "start");
 		autokol_logStats("autosea", "start");
 		while(true)
 		{
