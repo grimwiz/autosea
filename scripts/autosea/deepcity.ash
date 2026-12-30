@@ -1658,7 +1658,11 @@ string as_colosseumFirst(monster boss, int won, string gear, string statTerm, in
 		return gear;
 	}
 	int need = max(autokol_sureJumpInit(boss), monster_initiative(boss));
-	string quick = gear + ", 1 initiative " + need + "max";
+	//initiative up to a sure first move, as a priced, capped gain: the first move is worth a turn, each point its share
+	//(autokol_needGain). HELD BACK: it was the bare need "1 initiative <need>max", which the gear value scales up
+	//against everything else in the outfit (see NC_HUNT in util.ash; user, 2026-12-15: "prioritising one thing will make
+	//compramises that break the goal in different ways").
+	string quick = gear + ", " + autokol_needGain("initiative", autokol_turnValue(my_meat()) / max(1, need), need);
 	boolean ready = false;
 	if(as_equipForSea(quick))
 	{

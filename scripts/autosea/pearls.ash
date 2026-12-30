@@ -210,7 +210,9 @@ string as_pearlGear(location loc)
 		return "";
 	}
 	float weight = as_pearlValue() / 180.0;
-	return "gain " + to_string(weight, "%.1f") + " " + as_pearlElement(loc).to_string() + " resistance " + as_pearlTarget() + "max";
+	// "3step": the gear value counts the resistance in whole steps of 3, as the pearl does (2026-12-29: priced a point
+	// at a time, an outfit at 17 looked better than one at 15 and earned the same)
+	return "gain " + to_string(weight, "%.1f") + " " + as_pearlElement(loc).to_string() + " resistance " + as_pearlTarget() + "max 3step";
 }
 
 // top up resistance with potions that use no stomach, liver or spleen: owned ones first, then cheap mall ones

@@ -316,8 +316,9 @@ boolean as_collect(int qty, item it, as_source src, int limit)
 	as_trackMonster = src.target;
 	as_collectItem = it;	//so a dolphin that steals it is always chased
 	int start = my_turncount();
-	//the zone's gear, then as much item drop as the rest of your gear allows
-	string gear = src.gear + (src.gear == "" ? "" : ", ") + "5 item";
+	//the zone's gear, then item drop as a priced, capped gain (as_dropHunt, which says why it is held back): a turn of
+	//collecting is worth the item's share, the same figure the diet is given above
+	string gear = src.gear + (src.gear == "" ? "" : ", ") + as_dropHunt(src.loc, as_dropValue(it) / max(1.0, src.turns));
 	try
 	{
 		while(item_amount(it) < qty && my_turncount() - start < limit)
@@ -1686,8 +1687,6 @@ boolean as_dropReady(location loc)
 	return false;
 }
 
-string COMBAT_HUNT = "25combat";	//more combats; as_seaAdvOnce casts +combat boosts for it
-
 boolean as_seaAdvOnce(location loc, string extraMaximize, string filter)
 {
 	boolean forDrop = as_dropWanted || as_collecting;
@@ -1698,7 +1697,7 @@ boolean as_seaAdvOnce(location loc, string extraMaximize, string filter)
 	as_dietSpleen();
 	as_dietTopUp();
 	as_ensureFishy(loc);
-	if(extraMaximize.contains_text("-25combat"))
+	if(extraMaximize.contains_text(NC_HUNT))
 	{
 		as_applyBoosts("-combat");
 	}
@@ -1710,7 +1709,11 @@ boolean as_seaAdvOnce(location loc, string extraMaximize, string filter)
 	{
 		if(!extraMaximize.contains_text("item"))
 		{
-			extraMaximize += (extraMaximize == "" ? "" : ", ") + as_setting("dropMaximize", "5 item");
+			//item drop as a priced, capped gain (as_dropHunt, which says why it is held back), a turn of a quest drop's hunt
+			//being worth a turn. Your own autosea_dropMaximize is added to it, not put in its place: an old "5 item" there
+			//would have kept the bare need. autokol_pricedHints prices what it adds and drops what is asked for already.
+			string own = as_setting("dropMaximize", "");
+			extraMaximize += (extraMaximize == "" ? "" : ", ") + as_dropHunt(loc, autokol_turnValue(my_meat())) + (own == "" ? "" : ", " + own);
 		}
 		as_getDiveGear(loc);
 		//checked on arriving and every 10 turns after, as buffs run out
@@ -1754,8 +1757,6 @@ boolean as_seaAdv(location loc)
 {
 	return as_seaAdv(loc, "", "");
 }
-
-string NC_HUNT = "-25combat";
 
 // ---------------------------------------------------------------- tasks
 

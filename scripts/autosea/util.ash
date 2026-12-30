@@ -38,6 +38,9 @@ string as_maximizeExtra()
 {
 	//your own extra maximizer terms (autosea_maximize), as needs for autokol's gear value (autokol_wearFor). Since
 	//2026-12-21 survival and damage are priced by the fight model, not fixed weights here.
+	//HELD BACK: empty by default. Whatever is saved here is priced and capped like autosea's own hunts when an outfit is
+	//chosen (autokol_pricedHints, from autokol_wearFor), so an old setting can't outweigh the rest of the outfit: see
+	//NC_HUNT below (user, 2026-12-29: "their historical settings won't use techniques developed later").
 	return as_setting("maximize", "");
 }
 
@@ -290,8 +293,22 @@ boolean as_buyScubaTank()
 	return available_amount(tank) > 0;
 }
 
+// What a task writes in its gear terms to hunt a zone's non-combats or its fights. They read like maximizer needs and
+// are never passed on as such: as_equipForSea turns each into the zone's priced, capped gain (autokol_huntGain).
+// HELD BACK (user, 2026-12-29: "the root problem might be the -25 combat. that seems unbalanced"): as a bare need,
+// "-25combat" had a priority and no price or cap, and the gear value scaled it up to the whole rest of the statement.
+// For The Mer-Kin Outpost's stashbox it reached -517 to -14,930 a point against 19.7 for Mysticality: autogrim dropped
+// from 637 HP to 379, the Outpost was then too dangerous to enter, and the upgrade check bought a 239,999 Meat shirt for
+// its -5. "prioritising one thing will make compramises that break the goal in different ways" (user, 2026-12-15).
+string NC_HUNT = "-25combat";		//fewer combats; as_seaAdvOnce casts -combat boosts for it
+string COMBAT_HUNT = "25combat";	//more combats; as_seaAdvOnce casts +combat boosts for it
+
 boolean as_equipForSea(string extra)
 {
+	//a hunt goes on as the zone's priced, capped gain, never as the bare need (see NC_HUNT above); the non-combat one
+	//first, since its marker holds the other's text
+	extra = extra.replace_string(NC_HUNT, autokol_huntGain(my_location(), false));
+	extra = extra.replace_string(COMBAT_HUNT, autokol_huntGain(my_location(), true));
 	//a gladiator weapon left from training comes off with a fresh maximize once training no longer wants it
 	item w = equipped_item($slot[weapon]);
 	//The outfit on is kept only when it was chosen for this zone (autokol_lastGearLoc): a new zone gets its own (user,
@@ -695,6 +712,15 @@ float as_zonePenalty(location loc)
 	//With no Better Diver on at all, KoLmafia reports "Better Diver" as the penalty of the zone you're in (a
 	//negative number), which counted the penalty twice. Real Better Diver is never negative.
 	return min(0.0, penalty + max(0.0, numeric_modifier("Better Diver")));
+}
+
+// Item drop for a drop we're adventuring for, as a priced, capped gain (autokol_dropGain): worth is what a turn of the
+// hunt is worth. HELD BACK: this was the bare need "5 item", a priority with no price or cap, which the gear value
+// scales up against everything else when it is a statement's only need (see NC_HUNT above; user, 2026-12-21: "they all
+// need something to stop runaway breakage, generically, across every weight").
+string as_dropHunt(location loc, float worth)
+{
+	return autokol_dropGain(worth, as_zonePenalty(loc));
 }
 
 // what fighting one monster here is worth with the gear you have on now: meat plus drops
