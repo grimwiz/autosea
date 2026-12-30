@@ -88,9 +88,33 @@ boolean as_fetch(int qty, item it)
 // the rest of the fight.
 monster as_trackMonster;
 
+// the biggest hit we took on a fight page, 0 for none
+int as_biggestHit(string text)
+{
+	int biggest = 0;
+	matcher m = create_matcher("You lose ([\\d,]+) hit points", text);
+	while(m.find())
+	{
+		biggest = max(biggest, m.group(1).replace_string(",", "").to_int());
+	}
+	return biggest;
+}
+
+// Whether we can spend a round on tracking: HP over two of the monster's biggest hits so far (KoLmafia's estimate until
+// it has hit us). On 2026-12-30 grimwiz tracked a giant squid at 179 HP against hits of 130, and lost by that one round.
+int as_trackHit;
+
+boolean as_canSpareRound(int round, monster enemy, string text)
+{
+	as_trackHit = max(round <= 1 ? 0 : as_trackHit, as_biggestHit(text));
+	int hit = as_trackHit > 0 ? as_trackHit : autokol_monsterDamage(enemy).to_int();
+	return my_hp() > 2 * hit;
+}
+
 string as_trackFilter(int round, monster enemy, string text)
 {
-	if(as_trackMonster == $monster[none] || enemy != as_trackMonster || round > 2 || !as_setting("track", "true").to_boolean())
+	if(as_trackMonster == $monster[none] || enemy != as_trackMonster || round > 2 || !as_setting("track", "true").to_boolean()
+		|| !as_canSpareRound(round, enemy, text))
 	{
 		return "";
 	}

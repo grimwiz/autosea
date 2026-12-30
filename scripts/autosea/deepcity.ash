@@ -53,7 +53,8 @@ string as_schoolFilter(int round, monster enemy, string text)
 {
 	if(round <= 1 && enemy == $monster[Mer-kin monitor] && get_property("olfactedMonster") != "Mer-kin monitor"
 		&& as_setting("olfactMonitor", "true").to_boolean() && have_skill($skill[Transcendent Olfaction])
-		&& get_property("_olfactionsUsed").to_int() < 3 && my_mp() >= mp_cost($skill[Transcendent Olfaction]) + 20)
+		&& get_property("_olfactionsUsed").to_int() < 3 && my_mp() >= mp_cost($skill[Transcendent Olfaction]) + 20
+		&& as_canSpareRound(round, enemy, text))
 	{
 		return "skill Transcendent Olfaction";
 	}
@@ -538,6 +539,8 @@ AS_DAMAGE_EFFECTS[5] = $effect[Feeling Nervous];
 
 // items already used this fight: each works only once
 boolean[item] as_yogUsed;
+boolean as_yogFree = false;	// the Suckrament is over in this fight: from the next round on, what we lose is her hits
+int as_yogHit = 0;			// her biggest hit so far
 boolean as_yogLost = false;
 
 // Healing items with the least each restores (99999 = full HP). Each item works only once per fight.
@@ -699,10 +702,18 @@ string as_yogFilter(int round, monster enemy, string text)
 		as_yogUsed[second] = true;
 		return "item " + it + ", " + second;
 	}
-	//the kill: she hits about every round (Attack 400), so heal before two hits could finish you
-	int hit = max(45, autokol_monsterDamage(enemy));
+	//the kill: she hits about every round (Attack 400). While you can take her biggest hit so far, cast; otherwise one heal,
+	//and look again (user, 2026-12-05 and 2026-12-30: "if it can take a hit then hit, otherwise heal to full"). Healing
+	//below two hits lost on 2026-12-30: at 213 max HP and hits of 82, a full heal was back under two hits after the next
+	//one, so it healed eight rounds in a row until the healers ran out. Until her first hit, KoLmafia's estimate stands in.
+	if(as_yogFree)
+	{
+		as_yogHit = max(as_yogHit, as_biggestHit(text));
+	}
+	as_yogFree = true;
+	int hit = as_yogHit > 0 ? as_yogHit : max(45, autokol_monsterDamage(enemy));
 	skill strongest = autokol_strongestSpell(enemy, false);
-	if(my_hp() <= 2 * hit)
+	if(my_hp() <= hit)
 	{
 		item it = as_yogBiggestHealer(as_yogUsed);
 		if(it != $item[none])
@@ -1023,6 +1034,8 @@ boolean as_yogUrt()
 	string choiceScript = get_property("choiceAdventureScript");
 	set_property("choiceAdventureScript", "");
 	clear(as_yogUsed);	//each healing item works once per fight
+	as_yogFree = false;
+	as_yogHit = 0;
 	visit_url("sea_merkin.php?action=temple");
 	//Temple choices 710 (Enter), 711 (Drink), 712 (IÄ YOG-URT!) lead into the fight; 713 after it
 	for i from 1 to 4
