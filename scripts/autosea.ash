@@ -323,6 +323,7 @@ void main(string... args)
 	{
 		as_useStill();	//a daily chore with no turns: done first so a stop later on doesn't skip it
 		autokol_logStats("autosea", "start");
+		autokol_dailyDungeon("autosea", as_turnLimit > 0 ? as_turnLimit - my_turncount() : -1);	//with auto_forceFatLootToken
 		while(true)
 		{
 			boolean questAgain = false;		//a farm reached what the quest was waiting for: quest before farming more
